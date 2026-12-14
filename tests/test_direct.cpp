@@ -11,7 +11,7 @@ template <int S, Sampling Path, bool Total> double checkPath()
     {
         auto d = problem<S>(m, mode, 3.);
         DirectEval<S, Total, Path> eval(d, mode);
-        Evaluator<S, true, Total, experiment::BlockTrajectory<S>> ref(d, mode);
+        Evaluator<S, true, Total, nubs::BlockTrajectory<S>> ref(d, mode);
         for (int intervals : {1, 8})
             for (double weight : {0., 1e-3})
             {

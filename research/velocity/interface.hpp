@@ -1,5 +1,5 @@
 #pragma once
-#include "objective.hpp"
+#include "complete_objective.hpp"
 #include "fused.hpp"
 
 enum Method { Original, Power, Derivative, Balanced, Minco, FusedD, Hybrid };

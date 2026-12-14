@@ -5,12 +5,12 @@ NUBS means **non-uniform B-spline**, without rational weights.
 
 For fixed positive segment durations, intermediate waypoint positions and clamped
 endpoint derivatives, this library constructs the same minimum-control-effort
-trajectory as MINCO. Outer optimization variables remain waypoints and durations;
+trajectory as MINCO. Outer optimization variables remain waypoints and durations.
 B-spline controls are internal variables.
 
-## Research update · Block Thomas construction and time gradients
+## Block Thomas construction and time gradients
 
-The experimental 3D solver reduces the linear system to **one unknown control
+The 3D solver `nubs::BlockTrajectory<S>` reduces the linear system to **one unknown control
 point per interior waypoint**. With 1,000 segments, it solves 999 rows for
 either minimum jerk or minimum snap. It also computes gradients for all 1,000
 segment durations with one transposed block solve.
@@ -19,7 +19,41 @@ Across 56 combinations of segment count, order and time grid, the block solver
 had the lowest median backward time. With 1,000 nonuniform segments, it was
 **1.40× faster than MINCO for minimum jerk and 1.53× faster for minimum snap**.
 These measurements cover gradient propagation from prepared partial derivatives.
-The public API examples below describe the library separately from this experiment.
+
+### Use the block solver
+
+For C++17 projects, add the repository with `add_subdirectory(NUBSTrajectory)`
+and link `nubs::trajectory` (or the existing `nubs_trajectory` target).
+Alternatively, put `include/` and Eigen on the compiler include path.
+
+```cpp
+#include <NUBSTrajectory.hpp>
+
+nubs::BlockTrajectory<3> trajectory; // 3D minimum jerk, 2x2 blocks
+Eigen::MatrixXd head = Eigen::MatrixXd::Zero(3, 3), tail = head;
+tail(0, 0) = 3.0;
+Eigen::MatrixXd q(2, 3);
+q << 1, 0.3, 0, 2, -0.2, 0;
+Eigen::VectorXd h(3);
+h << 0.8, 1.2, 1.0;
+trajectory.generate(q, head, tail, h);
+const auto& coefficients = trajectory.normalizedCoefficients();
+```
+
+See the [complete block example](examples/block_trajectory.cpp) for a sampled
+objective and `backward()`. Change the order to 4 and supply four columns of
+endpoint data for minimum snap. Both compact variants share the same interface.
+
+| Public type | Linear solver | Intended use |
+| --- | --- | --- |
+| `nubs::QuinticNUBS<Dim>` | Clamped band LU | General API, arbitrary dimension, control output |
+| `nubs::CompactTrajectory<S>` | Compact band LU | 3D normalized coefficients and adjoints |
+| `nubs::BlockTrajectory<S>` | Block Thomas | Same compact API with the block solver used in the figures |
+| `nubs::DirectTrajectory<S>` | Compact band LU by default | 3D direct sampling and fused objectives |
+
+The compact and direct types accept `S = 2, 3, 4`. For unusually uneven time
+grids, both can fall back to the general solver. Check `usesFallback()` after
+generation. Existing trajectory types retain their default solver.
 
 ### From control points to a block tridiagonal system
 
@@ -81,12 +115,12 @@ durations to a longest-to-shortest ratio near 10 changed backward time by
 less than 1.5% for both orders. Both grids return all waypoint and individual
 duration gradients.
 
-![Nonuniform grid, waypoint and independent duration gradients](research/velocity/results/full_lu/nonuniform_gradient.svg)
+![Nonuniform grid, waypoint and independent duration gradients](docs/images/full_lu/nonuniform_gradient.svg)
 
 <details>
 <summary>Uniform grid · independent duration gradients</summary>
 
-![Uniform grid, waypoint and independent duration gradients](research/velocity/results/full_lu/uniform_gradient.svg)
+![Uniform grid, waypoint and independent duration gradients](docs/images/full_lu/uniform_gradient.svg)
 
 </details>
 
@@ -96,12 +130,12 @@ native representations. Full LU returns controls, block NUBS also prepares
 normalized polynomial coefficients, and MINCO returns physical-time coefficients.
 On uniform grids, block NUBS reuses the unit-grid factorization across calls.
 
-![Nonuniform grid, trajectory construction](research/velocity/results/full_lu/nonuniform_construction.svg)
+![Nonuniform grid, trajectory construction](docs/images/full_lu/nonuniform_construction.svg)
 
 <details>
 <summary>Uniform grid · repeated trajectory construction</summary>
 
-![Uniform grid, trajectory construction](research/velocity/results/full_lu/uniform_construction.svg)
+![Uniform grid, trajectory construction](docs/images/full_lu/uniform_construction.svg)
 
 </details>
 
@@ -113,11 +147,11 @@ $dJ/dT=(1/M)\sum_i \partial J/\partial h_i$. Block NUBS computes this
 direction directly. The two baselines compute all duration gradients and
 take their mean. All methods still return the waypoint gradients.
 
-![Uniform grid, waypoint gradients and one total-duration gradient](research/velocity/results/full_lu/uniform_total_gradient.svg)
+![Uniform grid, waypoint gradients and one total-duration gradient](docs/images/full_lu/uniform_total_gradient.svg)
 
 </details>
 
-**Measurement scope.** The [benchmark data](research/velocity/results/full_lu/timings.csv)
+**Measurement scope.** The [benchmark data](docs/data/full_lu/timings.csv)
 cover 14 sizes from 2 to 5,000 segments, two orders and two grids. The full LU
 baseline uses [revision 7526d80](https://github.com/KaireRiemann/NUBSTrajectory/tree/7526d80fb0d4fdc25fc5052757b8943637e95397)
 with all boundary rows intact. Each point is the median of 27 batch averages
@@ -130,8 +164,12 @@ exclude the outer optimizer and do not cover extreme duration ratios.
 
 ## Solver implementations
 
-The [block Thomas implementation](research/velocity/block_thomas.hpp) uses the
+The [block Thomas implementation](include/nubs/solver/block_thomas.hpp) uses the
 [compact trajectory backend](include/nubs/compact.hpp) with a different linear solver.
+Both compact and direct evaluation use the same [interpolation and adjoint
+workspace](include/nubs/detail/interpolation_core.hpp). To combine direct
+sampling with block solves, include the umbrella header and select
+`nubs::DirectTrajectory<3, nubs::solver::BlockThomas<2>>` for minimum jerk.
 See the [block factorization](research/velocity/BLOCK_THOMAS.md) and
 [benchmark protocol](research/velocity/FULL_LU.md) for the derivation and validation.
 
@@ -144,8 +182,8 @@ See the [block factorization](research/velocity/BLOCK_THOMAS.md) and
 Simple interior knots encode continuity through order `2s-2`, including the natural
 optimality conditions. Endpoint and waypoint equations form a banded interpolation
 system. Two triangular endpoint blocks are eliminated before factoring the interior
-system. The reduced interpolation matrix is generally **nonsymmetric**, not an
-energy Hessian. Its LU factors are reused for transpose solves.
+system. The reduced interpolation matrix is generally **nonsymmetric**.
+Each solver reuses its factors for the transpose solve.
 
 For 3D trajectories, the optional [CompactTrajectory](include/nubs/compact.hpp)
 backend combines this reduced solve with a two-pass interface velocity calculation.
@@ -166,6 +204,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNUBS_STRICT_NUMERICS=ON
 cmake --build build --parallel 3
 ctest --test-dir build --output-on-failure
 ./build/bin/test_usage_example
+./build/bin/example_block_trajectory
 ```
 
 Executables belong to their build directory (`build/bin`), so independent Release,
@@ -178,22 +217,24 @@ general sampled objective with nonzero endpoint derivatives and explicit absolut
 time dependence, including runtime-order and uniform-to-nonuniform transitions.
 `compare_complete_gradient --check` adds independent NUBS/MINCO finite differences
 for full sampled objectives, independent segment times and a shared uniform total
-time. There are now 12 registered CTest checks.
+time. The default standalone build registers 16 CTest checks, including both examples.
 
 Options:
 
+- `BUILD_TESTING`: build standalone tests and examples. Downstream consumers
+  using `add_subdirectory` get only the library by default.
 - `NUBS_STRICT_NUMERICS`: treat test compiler warnings as errors.
 - `NUBS_ENABLE_REFERENCE_FD`, `NUBS_ENABLE_DENSE_ANALYTIC`: enable the combined
   reference-oracle test. Reference API implementations remain available in headers.
 - `NUBS_ENABLE_BENCHMARKS`: build benchmarks and figure-data exporters.
 
-For all validation tables and plots:
+For the validation tables and plots, run
 
 ```sh
 bash scripts/run_validation.sh build 500
 ```
 
-## Construct and evaluate
+## Construct and evaluate with the general API
 
 ```cpp
 #include "NUBSTrajectory.hpp"
@@ -315,6 +356,12 @@ Nonuniform calls on this specialization fall back to the general evaluator.
 
 ## Benchmarks and numerical scope
 
+The default benchmark build includes `bench_compact`, `bench_block_thomas`
+and `bench_direct`. The [historical full-LU comparison](research/velocity/FULL_LU.md)
+uses a separate research target because it needs an earlier Git revision.
+To redraw the five charts from the recorded batches, run
+`make -C research/velocity full-lu-plot`.
+
 ```sh
 ./build/bin/bench_iteration 1000 > build/iteration.csv
 ./build/bin/bench_nonuniform_construction 1000 build/construction.csv
@@ -342,7 +389,7 @@ plus backward. Uniform independent times and one shared total time are distinct
 cases. This executable is built even when optional benchmarks are disabled because
 its `--check` mode is a correctness test. This test uses the generic NUBS backward
 path, which was slower than MINCO in these measurements. The block Thomas
-results above use the separate experimental backend.
+results above use the public `BlockTrajectory` backend.
 
 See [optimization and validation notes](docs/gradient_propagation_performance.md).
 Historical CSV/SVG research artifacts remain under `docs/data` and `docs/images`;
@@ -356,14 +403,15 @@ as an exact reference in every stress regime.
 
 ## Layout and license
 
-- `include/NUBSTrajectory.hpp`: public trajectories and reference APIs.
-- `include/nubs/clamped_system.hpp`: reduced construction and transpose solve.
-- `include/nubs/polynomial_cache.hpp`: local extraction, evaluation and reverse.
-- `include/nubs/{basis,dual,timing_stencil,banded_system}.hpp`: numerical primitives.
-- `include/gcopter`, `include/large_scale_traj_opt`: retained comparison implementations.
-- `src`: consolidated tests and benchmark/export entry points.
-- `scripts`: validation and figure rendering.
+- [Public entry point](include/NUBSTrajectory.hpp) exposes the general, compact, block and direct APIs.
+- [Trajectory types](include/nubs/) implement interpolation, sampling and gradients.
+- [Solvers](include/nubs/solver/) contain the general banded and clamped systems, compact LU and block Thomas.
+- [Examples](examples/) compile with only the public library and Eigen.
+- [Tests](tests/) cover numerical and API behavior. Shared test and benchmark fixtures live in `tests/support/`.
+- [Benchmarks](benchmarks/) contain timing programs and data exporters. Comparison headers live in `include/gcopter` and `include/large_scale_traj_opt`.
+- [Research](research/velocity/) contains derivations, high-precision comparisons and historical experiments. The standard build has no research dependency.
+- [Documentation](docs/) holds published figures and data. [Scripts](scripts/) run validation and render figures.
 
-MIT licensed; see [LICENSE](LICENSE). The formulation builds on classical spline
+MIT licensed. See [LICENSE](LICENSE). The formulation builds on classical spline
 theory and [MINCO](https://github.com/ZJU-FAST-Lab/GCOPTER), with inspiration from
 [SplineTrajectory](https://github.com/Bziyue/SplineTrajectory).

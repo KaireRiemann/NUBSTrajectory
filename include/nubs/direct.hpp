@@ -1,5 +1,6 @@
 #pragma once
-#include "compact.hpp"
+#include "detail/interpolation_core.hpp"
+#include "solver/compact_lu.hpp"
 #include "pva_grid.hpp"
 
 namespace nubs
@@ -15,9 +16,9 @@ enum class Sampling
     JoinedJets
 };
 
-template <int S, class Interior = detail::CompactBandLU<S - 1>> class DirectTrajectory
+template <int S, class Interior = solver::CompactBandLU<S - 1>> class DirectTrajectory
 {
-    using Core = CompactTrajectory<S, Interior>;
+    using Core = detail::InterpolationCore<S, Interior>;
     static constexpr int P = 2 * S - 1;
     using Row = Eigen::RowVector3d;
     using Block = typename Core::PolynomialCoefficients;
@@ -112,13 +113,9 @@ template <int S, class Interior = detail::CompactBandLU<S - 1>> class DirectTraj
             {
                 Basis b;
                 basis(i, 0, b);
-                Band band;
                 for (int k = 0; k < P; k++)
-                {
                     rows[i][k] = b.level(P)[k];
-                    band[k] = (i + k >= S && i + k < m + S - 1) ? rows[i][k] : 0;
-                }
-                core.interior.setRow(i - 1, band);
+                core.setInteriorRow(i, [&](int k) { return rows[i][k]; });
             }
             core.interior.factor();
         }
@@ -478,7 +475,7 @@ template <int S, class Interior = detail::CompactBandLU<S - 1>> class DirectTraj
     {
         generateImpl(q, head, tail, Eigen::VectorXd::Constant(q.rows() + 1, total / (q.rows() + 1)), true);
     }
-    bool usesFallback() const { return core.usesFallback(); }
+    bool usesFallback() const { return core.ready && core.fallback; }
     // The callback returns L(t,x) and writes all entries of L_x (rows
     // position, velocity, acceleration) and explicit L_t. Additive weights
     // multiply integrated squared s-th derivative and total duration.

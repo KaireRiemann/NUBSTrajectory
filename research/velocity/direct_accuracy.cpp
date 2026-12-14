@@ -14,7 +14,7 @@ template <int S> void test(int ratio, int sample)
     DirectEval<S, false, Sampling::Jets> jets(d, mode);
     DirectEval<S, false, Sampling::JoinedDirect> joined(d, mode);
     DirectEval<S, false, Sampling::JoinedJets> shared(d, mode);
-    Evaluator<S, true, false, experiment::BlockTrajectory<S>> block(d, mode);
+    Evaluator<S, true, false, nubs::BlockTrajectory<S>> block(d, mode);
     Evaluator<S, true, false, nubs::CompactTrajectory<S>> band(d, mode);
     Evaluator<S, true> original(d, mode);
     Evaluator<S, false> minco(d, mode);

@@ -30,7 +30,7 @@
 
 ## 与基线的匹配计时
 
-使用同一份 `src/bench_iteration.cpp` 分别针对基线头文件和当前头文件编译。
+使用同一份 `benchmarks/bench_iteration.cpp` 分别针对基线头文件和当前头文件编译。
 GCC 13.3、C++17、`-O3 -DNDEBUG`、Eigen、通用 ISA；AMD Ryzen 7 9700X，绑定 CPU 0。
 每个配置 7 批、每批 1000 次，报告批次中位数，单位为微秒。
 

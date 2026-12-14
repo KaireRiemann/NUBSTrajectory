@@ -38,7 +38,7 @@ dq += 1e-3 * eq;
 dh += 1e-3 * eh;
 ```
 
-这里 q 为 (M−1)×3，head 和 tail 的前 s 列分别给出三维位置到 s−1 阶物理导数。h 是 M 个物理时长。回调 `loss(t, x, gx, ft)` 返回未乘积分权重的标量，同时写入对 x 三行位置、速度、加速度的全部偏导和固定 x 时对绝对时间的显式偏导。无显式时间依赖时写入 ft=0。实际测试的目标和完整调用见 [complete_objective.hpp](../../src/complete_objective.hpp)，另含 0.03 倍总时间。系数视图只在下次生成之前有效。不同线程应各自持有工作区。
+这里 q 为 (M−1)×3，head 和 tail 的前 s 列分别给出三维位置到 s−1 阶物理导数。h 是 M 个物理时长。回调 `loss(t, x, gx, ft)` 返回未乘积分权重的标量，同时写入对 x 三行位置、速度、加速度的全部偏导和固定 x 时对绝对时间的显式偏导。无显式时间依赖时写入 ft=0。实际测试的目标和完整调用见 [complete_objective.hpp](../../tests/support/complete_objective.hpp)，另含 0.03 倍总时间。系数视图只在下次生成之前有效。不同线程应各自持有工作区。
 
 总时长 T 为唯一时间变量时用 `generateUniform(q,head,tail,T)` 和 `backwardUniform(g,direct,dq,dT)`，能量对 T 的贡献为权重乘 `eh.mean()`。各段时间独立时，即使当前各段恰好相等，也要用 `backward`。
 
@@ -127,4 +127,4 @@ cmake --build ../../build-optimized -j3
 ctest --test-dir ../../build-optimized --output-on-failure
 ```
 
-查看 [计时汇总](results/compact_summary.csv)、[本机指令集结果](results/compact_native.csv)、[误差汇总](results/compact_errors.csv)、[逐样本误差](results/compact_accuracy.csv)。原始三轮计时在 results/compact_1.csv 至 compact_3.csv。计时代码见 [compact_bench.cpp](compact_bench.cpp)。原研究的私有访问副本仅用于旧基线诊断，紧凑路径全部使用公开头文件。
+查看 [计时汇总](results/compact_summary.csv)、[本机指令集结果](results/compact_native.csv)、[误差汇总](results/compact_errors.csv)、[逐样本误差](results/compact_accuracy.csv)。原始三轮计时在 results/compact_1.csv 至 compact_3.csv。计时代码见 [bench_compact.cpp](../../benchmarks/bench_compact.cpp)。原研究的私有访问副本仅用于旧基线诊断，紧凑路径全部使用公开头文件。

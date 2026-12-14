@@ -1,5 +1,5 @@
 #include <nubs/compact.hpp>
-#include "../../src/complete_objective.hpp"
+#include "complete_objective.hpp"
 #include <iostream>
 template <int S> void check()
 {

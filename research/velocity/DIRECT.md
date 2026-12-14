@@ -11,7 +11,7 @@
  J=\rho\sum_i h_i+\eta\sum_i\int_0^{h_i}\|x_i^{(s)}(t)\|^2dt
  +\sum_{i,j}h_iw_j L(T_{ij},x_i,v_i,a_i).
 \]
-\(\rho=0.03,\eta=10^{-3}\)。[同一个损失函数](../../src/complete_objective.hpp) 包含移动目标跟踪、速度和加速度二次项、速度和加速度超限三次罚项、球障碍罚项。控制能量精确积分，只有损失项使用离散采样。
+\(\rho=0.03,\eta=10^{-3}\)。[同一个损失函数](../../tests/support/complete_objective.hpp) 包含移动目标跟踪、速度和加速度二次项、速度和加速度超限三次罚项、球障碍罚项。控制能量精确积分，只有损失项使用离散采样。
 
 原紧凑路径构造 \(a_i=E_iP_i C\)，然后计算 \(Z_i=E_i^TG_i\)，\(P_i\) 选取第 i 段的 p+1 个活跃控制点。这里改为直接计算这两个线性映射作用在向量上的结果。节点插值只需要每个内部起点的位置基函数行。两条新路径均不在常规分支构造或保存完整 \(E_i\)。
 
@@ -214,7 +214,7 @@ Direct、Jets 及其变体使用和上一轮块追赶相同的实验求解器，
 
 ## 10. 接入和复现
 
-下面的示例仅依赖公开头文件，默认内部求解器为紧凑标量 LU。复现实验中使用的块版时，需额外包含本目录的 `block_thomas.hpp`，将模板类型改为 `nubs::DirectTrajectory<3, experiment::BlockThomas<2>>`。
+下面的示例仅依赖公开头文件，默认内部求解器为紧凑标量 LU。复现实验中使用的块版时，使用统一入口 `<NUBSTrajectory.hpp>`，将模板类型改为 `nubs::DirectTrajectory<3, nubs::solver::BlockThomas<2>>`。
 
 ```cpp
 #include <nubs/direct.hpp>

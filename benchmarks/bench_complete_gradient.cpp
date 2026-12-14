@@ -1,3 +1,4 @@
+#include "median_time.hpp"
 #include "complete_objective.hpp"
 
 namespace
@@ -38,22 +39,6 @@ void validate(Timing mode)
     std::cout << "FD S=" << S << ' ' << name(mode) << ": nubs=" << worst_nubs << ", minco=" << worst_minco << '\n';
 }
 
-template <typename F>
-double medianTime(int repeats, F &&function)
-{
-    std::vector<double> batches;
-    volatile double sink = 0;
-    for (int batch = 0; batch < 7; ++batch)
-    {
-        const auto start = std::chrono::steady_clock::now();
-        for (int j = 0; j < repeats; ++j) sink = sink + function(j);
-        batches.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / repeats);
-    }
-    (void)sink;
-    std::sort(batches.begin(), batches.end());
-    return batches[3];
-}
-
 template <int S, bool Uniform>
 void measure(Timing mode, int pieces, int samples, double ratio, int repeats, std::ostream &out)
 {
@@ -79,7 +64,7 @@ void measure(Timing mode, int pieces, int samples, double ratio, int repeats, st
         nubs.generate(data.inner_points, data.durations); minco.generate(data.inner_points, data.durations);
         compare(nubs, minco, samples); // Warm extraction, lazy uniform LU and allocations.
         auto run = [&](auto &eval) {
-            return medianTime(repeats, [&](int j) {
+            return nubs_test::medianTime(repeats, [&](int j) {
                 if (phase == 2) { change(j); eval.generate(changed_q, changed_t); }
                 if (phase != 0) eval.objective(samples);
                 eval.backward();

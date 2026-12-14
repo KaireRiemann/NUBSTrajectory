@@ -12,15 +12,15 @@
 
 ### 轨迹构造
 
-![均匀时间构造](results/full_lu/uniform_construction.svg)
+![均匀时间构造](../../docs/images/full_lu/uniform_construction.svg)
 
-![非均匀时间构造](results/full_lu/nonuniform_construction.svg)
+![非均匀时间构造](../../docs/images/full_lu/nonuniform_construction.svg)
 
 ### 内路点和全部 M 个独立段时长的梯度
 
-![均匀时间反传](results/full_lu/uniform_gradient.svg)
+![均匀时间反传](../../docs/images/full_lu/uniform_gradient.svg)
 
-![非均匀时间反传](results/full_lu/nonuniform_gradient.svg)
+![非均匀时间反传](../../docs/images/full_lu/nonuniform_gradient.svg)
 
 ## 1,000 段的读数
 
@@ -43,7 +43,7 @@
 
 各段时长恰好相同，仍可以分别求偏导。只有外层强制 \(h_i=T/M\) 时，才能用 \(\partial J/\partial T=M^{-1}\sum_i \partial J/\partial h_i\)。块版用 `backwardUniform` 直接求这个方向上的导数，利用共同缩放时归一化基函数保持不变的性质，只需处理显式时长项和端点导数的缩放。其余两种算法计算所有段的偏导后取均值。三者均返回内路点梯度。该图衡量这三种实现对这一特定接口的支持程度。
 
-![均匀时间只优化总时长](results/full_lu/uniform_total_gradient.svg)
+![均匀时间只优化总时长](../../docs/images/full_lu/uniform_total_gradient.svg)
 
 ## 方案和梯度路径
 
@@ -51,7 +51,7 @@
 
 | 路径 | 每轴线性系统行数 | 正向与反向 |
 |---|---:|---|
-| [块追赶 NUBS](block_thomas.hpp) | \(M-1\) | 两端各确定 s 个控制点，剩下的标量带状系统按半带宽 s−1 分组。五次用 2×2 块，七次用 3×3 块。正向块 LDU 与转置追赶共用因子。 |
+| [块追赶 NUBS](../../include/nubs/solver/block_thomas.hpp) | \(M-1\) | 两端各确定 s 个控制点，剩下的标量带状系统按半带宽 s−1 分组。五次用 2×2 块，七次用 3×3 块。正向块 LDU 与转置追赶共用因子。 |
 | 原始 NUBS，提交 `7526d80` | \(M+2s-1\) | 保留全部边界方程和全部控制点，使用原始带状 LU 与转置求解，逐行累积时长偏导。 |
 | [GCOPTER MINCO](../../include/gcopter/minco.hpp) | \(2sM\) | 物理时间幂基系数，使用 S3NU、S4NU 的带状 LU 与转置伴随。 |
 
@@ -76,12 +76,12 @@
 - **输入**为固定随机种子、非零端点导数、三维路点。均匀网格每段约 1 秒。非均匀网格先在对数尺度采样，指定首尾为区间两端并将均值归一化到 1 秒，再作不超过 0.4% 的扰动。这里未覆盖极端时长比，不能据此取消精度回退。
 - **验证**为 56 种配置各取五组输入。逐分量误差为 \(|x-y|/\max(1,|x|,|y|)\)，以块版分别对照另外两种算法。归一化系数、内路点梯度、段时长梯度、总时长梯度的最大差异依次为 2.40e−10、6.62e−11、4.65e−10、6.29e−13。总时长只在均匀网格核对。交叉验证衡量三者一致性，不提供任意网格的误差上界。
 - **环境**为 AMD Ryzen 7 9700X，固定逻辑 CPU 0，GCC 13.3.0，C++17，`-O3 -DNDEBUG`，double。三次独立进程，每次九批，轮换执行顺序。每批重复次数为 min(3000, max(3, floor(12000/M)))。每个点取 27 个批均值的中位数。每个规模只有一组基础网格，批次衡量运行波动，不能代表所有路点和时长分布。
-- [完整汇总 CSV](results/full_lu/timings.csv) 包含中位数、四分位数、加速比和误差。[原始批次 1](results/full_lu/batch_1.csv) · [批次 2](results/full_lu/batch_2.csv) · [批次 3](results/full_lu/batch_3.csv)。图形和数据由 [计时代码](compare_full_lu.cpp) 与 [绘图脚本](plot_full_lu.py) 生成。
+- [完整汇总 CSV](../../docs/data/full_lu/timings.csv) 包含中位数、四分位数、加速比和误差。[原始批次 1](results/full_lu/batch_1.csv) · [批次 2](results/full_lu/batch_2.csv) · [批次 3](results/full_lu/batch_3.csv)。图形和数据由 [计时代码](compare_full_lu.cpp) 与 [绘图脚本](plot_full_lu.py) 生成。
 
 在包含历史提交的本工作树中执行下列命令。第一条 make 命令会重新测量并覆盖 CSV 和 SVG。已有原始 CSV 时，只需运行最后一条命令即可重绘。
 
 ```bash
 cd research/velocity
 make full-lu BENCH_CPU=0
-python3 plot_full_lu.py
+make full-lu-plot
 ```

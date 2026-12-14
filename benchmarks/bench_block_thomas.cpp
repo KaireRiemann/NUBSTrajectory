@@ -1,4 +1,4 @@
-#include "block_thomas.hpp"
+#include <nubs/compact.hpp>
 #include "complete_objective.hpp"
 
 namespace
@@ -74,8 +74,8 @@ template <int S> void kernel(int m, Timing mode, int reps)
             solver.solve(y);
         return y[j % n](0);
     };
-    nubs::detail::CompactBandLU<B> lu;
-    experiment::BlockThomas<B> block;
+    nubs::solver::CompactBandLU<B> lu;
+    nubs::solver::BlockThomas<B> block;
     apply(lu, 0, 0);
     apply(block, 0, 0);
     const char *stages[] = {"pack_factor_solve", "solve", "transpose"};
@@ -89,7 +89,7 @@ template <int S, bool Uniform> void compare(int m, Timing mode, int reps)
 {
     const auto d = problem<S>(m, mode, 10);
     Evaluator<S, true, Uniform, nubs::CompactTrajectory<S>> lu(d, mode);
-    Evaluator<S, true, Uniform, experiment::BlockTrajectory<S>> block(d, mode);
+    Evaluator<S, true, Uniform, nubs::BlockTrajectory<S>> block(d, mode);
     std::array<Eigen::MatrixXd, 7> q;
     std::array<Eigen::VectorXd, 7> h;
     for (int j = 0; j < 7; j++)

@@ -1,3 +1,4 @@
+#include "median_time.hpp"
 #include "interface.hpp"
 template<int S,bool Uniform> void measure(Timing mode,int m,int samples,int repeats,double ratio){
     auto data=problem<S>(m,mode,ratio);
@@ -29,7 +30,7 @@ template<int S,bool Uniform> void measure(Timing mode,int m,int samples,int repe
                     if(ratio<=10&&(scaledError(mi.points,e.points)>2e-5||scaledError(mi.gradient,e.gradient)>2e-5))
                         throw std::runtime_error("matched-input comparison failed");
                 }
-                return medianTime(repeats,[&](int j){
+                return nubs_test::medianTime(repeats,[&](int j){
                     if(stage==2){
                         q=data.inner_points.array()+1e-3*(j%5);
                         for(int i=0;i<m;i++)t(i)=data.durations(i)*(1+1e-3*((j+(mode==Timing::Nonuniform?i:0))%5));

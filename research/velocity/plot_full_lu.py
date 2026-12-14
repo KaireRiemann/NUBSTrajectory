@@ -1,4 +1,5 @@
 """Rebuild five standalone SVGs and the aggregate table from the three raw runs."""
+import argparse
 import csv
 import math
 import statistics
@@ -26,7 +27,7 @@ CHARTS = [
 ]
 
 
-def aggregate():
+def aggregate(data_dir=OUT):
     groups = defaultdict(list)
     for run in range(1, 4):
         with (OUT / f"batch_{run}.csv").open() as source:
@@ -57,7 +58,7 @@ def aggregate():
         for col in ("coeff_error", "q_error", "h_error", "total_error"):
             rec[col] = max(float(x[col]) for _, x in samples)
         data[key] = rec
-    with (OUT / "timings.csv").open("w", newline="") as dest:
+    with (data_dir / "timings.csv").open("w", newline="") as dest:
         writer = csv.DictWriter(dest, fieldnames=next(iter(data.values())).keys(), lineterminator="\n")
         writer.writeheader()
         for r in data.values():
@@ -69,7 +70,7 @@ def label(v):
     return f"{v/1000:g}k" if v >= 1000 else f"{v:g}"
 
 
-def plot(data, mesh, stage, filename, title, note):
+def plot(data, mesh, stage, filename, title, note, image_dir=OUT):
     # Use the same vertical limits for both meshes and orders of each phase.
     values = [r[k + "_us"] for (_, phase, _, _), r in data.items()
               if (phase == "construct") == (stage == "construct") for k, *_ in SERIES]
@@ -147,17 +148,27 @@ def plot(data, mesh, stage, filename, title, note):
     add('</g></svg>')
     doc = "\n".join(svg)
     ET.fromstring(doc)
-    (OUT / (filename + ".svg")).write_text(doc + "\n")
+    (image_dir / (filename + ".svg")).write_text(doc + "\n")
 
 
 if __name__ == "__main__":
-    results = aggregate()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--docs-dir", type=Path, help="Write published tables and figures under this directory")
+    parser.add_argument("--archive", action="store_true", help="Refresh the portable ZIP of plots and raw runs")
+    args = parser.parse_args()
+    data_dir = args.docs_dir / "data/full_lu" if args.docs_dir else OUT
+    image_dir = args.docs_dir / "images/full_lu" if args.docs_dir else OUT
+    for directory in (data_dir, image_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+    results = aggregate(data_dir)
     for chart in CHARTS:
-        plot(results, *chart)
+        plot(results, *chart, image_dir=image_dir)
+    if not args.archive:
+        raise SystemExit(0)
     # Keep the relative paths expected by this script after extraction.
     from zipfile import ZIP_DEFLATED, ZipFile
     with ZipFile(OUT / "figures_and_data.zip", "w", compression=ZIP_DEFLATED) as archive:
         archive.write(__file__, "plot_full_lu.py")
-        for file in [*(OUT / (c[2]+".svg") for c in CHARTS), OUT / "timings.csv",
+        for file in [*(image_dir / (c[2]+".svg") for c in CHARTS), data_dir / "timings.csv",
                      *(OUT / f"batch_{n}.csv" for n in range(1, 4))]:
             archive.write(file, "results/full_lu/" + file.name)

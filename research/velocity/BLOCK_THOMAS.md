@@ -2,7 +2,7 @@
 
 ## 1. 相同的插值方程，两种存储方式
 
-设 M 段、次数 p=2s−1、半带宽 b=s−1，N=M−1。控制点从零开始编号。夹持端点各自确定 s 个控制点，剩下的未知量为 \(X_j=C_{s+j}\)，\(0\le j<N\)。[原库](../../include/nubs/clamped_system.hpp) 先装配完整系统再消去边界。[紧凑版](../../include/nubs/compact.hpp) 直接写边界，对相同的内部方程只装配一次。两者的外层变量均为路点和时间。
+设 M 段、次数 p=2s−1、半带宽 b=s−1，N=M−1。控制点从零开始编号。夹持端点各自确定 s 个控制点，剩下的未知量为 \(X_j=C_{s+j}\)，\(0\le j<N\)。[原库](../../include/nubs/solver/clamped_system.hpp) 先装配完整系统再消去边界。[紧凑版](../../include/nubs/compact.hpp) 直接写边界，对相同的内部方程只装配一次。两者的外层变量均为路点和时间。
 
 在内节点 \(\tau_{i+1}\) 上，取右段局部提取矩阵 \(E_{i+1}\) 的第零行。该段最后一个基函数在左端为零，另外 p 个控制点是 \(C_{i+1},\ldots,C_{i+p}\)。因此
 \[
@@ -62,7 +62,7 @@ q6    .  . |  .  * |  *  *
 
 ## 3. 验证
 
-[block_test.cpp](block_test.cpp) 对三个阶数分别覆盖 1 到 35 段，含均匀、长短交替、随机时长及非零边界，共 315 个输入。直接读取原库未分解的内部矩阵，核对非零分布，用三列随机右端求原系统和转置系统。相对残差定义为 \(\|Ax-r\|_F/(\|A\|_F\|x\|_F+\|r\|_F)\)。单段跳过残差。任意目标偏导对照采用相同归一化坐标，给 SplineTrajectory 的物理幂基种子为 \(g_{c_{ik}}=h_i^k G_{ik}\)，另加直接时间项 \(\sum_k k\langle g_{c_{ik}},c_{ik}\rangle/h_i\)。所有误差均取最大逐分量差除以该分量两侧绝对值与 1 的最大值，残差和高精度参考除外。
+[test_block_thomas.cpp](../../tests/test_block_thomas.cpp) 对三个阶数分别覆盖 1 到 35 段，含均匀、长短交替、随机时长及非零边界，共 315 个输入。直接读取原库未分解的内部矩阵，核对非零分布，用三列随机右端求原系统和转置系统。相对残差定义为 \(\|Ax-r\|_F/(\|A\|_F\|x\|_F+\|r\|_F)\)。单段跳过残差。任意目标偏导对照采用相同归一化坐标，给 SplineTrajectory 的物理幂基种子为 \(g_{c_{ik}}=h_i^k G_{ik}\)，另加直接时间项 \(\sum_k k\langle g_{c_{ik}},c_{ik}\rangle/h_i\)。所有误差均取最大逐分量差除以该分量两侧绝对值与 1 的最大值，残差和高精度参考除外。
 
 | 次数 | 原系统残差 | 转置残差 | 和带状 LU 的时间梯度差 | 和 SplineTrajectory 的时间梯度差 |
 |---|---:|---:|---:|---:|
@@ -100,7 +100,7 @@ AMD Ryzen 7 9700X，GCC 13.3，Eigen，double，单线程绑核。通用版使�
 | 完整求值，8 个区间 | 26.290 | 26.053 | 1.009 |
 | 完整求值，32 个区间 | 75.701 | 75.536 | 1.002 |
 
-**选择建议**　对同一矩阵反复求解、同时有多个右端或多次伴随的任务，值得采用块版。对于每次都改变时间且只求一次的短轨迹，分解的额外成本可能抵消收益。例如 8 段七次非均匀轨迹的打包、分解和首次求解加速比仅 0.612。每段 32 个区间的全部 45 组完整求值加速比都在 0.98–1.02 之间，计时差异很小。保留标量 LU 为默认实现，块版作为可选实验。性能差异还受归一化因子、寄存器复用和数据布局影响，不能全部归因于分块。
+**选择建议**　对同一矩阵反复求解、同时有多个右端或多次伴随的任务，值得采用块版。对于每次都改变时间且只求一次的短轨迹，分解的额外成本可能抵消收益。例如 8 段七次非均匀轨迹的打包、分解和首次求解加速比仅 0.612。每段 32 个区间的全部 45 组完整求值加速比都在 0.98–1.02 之间，计时差异很小。保留标量 LU 为默认实现，块版作为可选的公开求解器。性能差异还受归一化因子、寄存器复用和数据布局影响，不能全部归因于分块。
 
 ## 5. 复现
 
@@ -113,4 +113,4 @@ make build/block_spline SPLINE_INCLUDE=/home/diffbot/ros1_ws/gcopter_zuanfeng-ma
 build/block_spline
 ```
 
-[实验代码](block_thomas.hpp) 使用 `experiment::BlockTrajectory<3>` 选择五次块版，调用方式与 [CompactTrajectory](COMPACT.md) 相同。公开默认模板仍使用标量带状 LU。项目 CTest 的 test_block_thomas 不依赖外部 SplineTrajectory。原始输出见 [计时汇总](results/block_summary.csv)、[本机指令集计时](results/block_native.csv)、[原系统残差及差分](results/block_test.csv)、[SplineTrajectory 对照](results/block_spline.csv)。
+[块求解器](../../include/nubs/solver/block_thomas.hpp) 使用 `nubs::BlockTrajectory<3>` 选择五次块版，调用方式与 [CompactTrajectory](COMPACT.md) 相同。公开默认模板仍使用标量带状 LU。项目 CTest 的 test_block_thomas 不依赖外部 SplineTrajectory。原始输出见 [计时汇总](results/block_summary.csv)、[本机指令集计时](results/block_native.csv)、[原系统残差及差分](results/block_test.csv)、[SplineTrajectory 对照](results/block_spline.csv)。

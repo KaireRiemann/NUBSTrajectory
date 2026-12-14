@@ -1,5 +1,5 @@
-#include "block_thomas.hpp"
-#include "../../src/complete_objective.hpp"
+#include <nubs/compact.hpp>
+#include "complete_objective.hpp"
 #ifdef CHECK_SPLINE
 #include <SplineTrajectory.hpp>
 #endif
@@ -9,11 +9,11 @@ namespace
 template <int S> void check()
 {
     constexpr int B = S - 1;
-    using Traj = experiment::BlockTrajectory<S>;
+    using Traj = nubs::BlockTrajectory<S>;
     Traj block;
     nubs::CompactTrajectory<S> band;
     nubs::NUBSTrajectoryT<3, S> original;
-    experiment::BlockThomas<B> factors;
+    nubs::solver::BlockThomas<B> factors;
     double fwd = 0, adj = 0, coef = 0, point = 0, time = 0, fd = 0;
 #ifdef CHECK_SPLINE
     using namespace SplineTrajectory;

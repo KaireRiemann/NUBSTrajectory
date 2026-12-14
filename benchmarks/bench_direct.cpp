@@ -17,7 +17,7 @@ template <int S, bool Uniform> void bench(int m, Timing mode, int repeats, bool 
     DirectEval<S, Uniform, Sampling::JoinedJets> shared(d, mode);
     DirectEval<S, Uniform, Sampling::Jets> jets(d, mode);
     DirectEval<S, Uniform, Sampling::Separate> separate(d, mode);
-    Evaluator<S, true, Uniform, experiment::BlockTrajectory<S>> block(d, mode);
+    Evaluator<S, true, Uniform, nubs::BlockTrajectory<S>> block(d, mode);
     Evaluator<S, true, Uniform, nubs::CompactTrajectory<S>> compact(d, mode);
     Evaluator<S, true, Uniform> original(d, mode);
     Evaluator<S, false> minco(d, mode);

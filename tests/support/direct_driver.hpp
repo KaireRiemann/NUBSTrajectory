@@ -1,13 +1,13 @@
 #pragma once
-#include "block_thomas.hpp"
-#include "../../src/complete_objective.hpp"
+#include <nubs/compact.hpp>
+#include "complete_objective.hpp"
 #include <nubs/direct.hpp>
 
 namespace
 {
 template <int S, bool Uniform, nubs::Sampling Path> struct DirectEval
 {
-    nubs::DirectTrajectory<S, experiment::BlockThomas<S - 1>> solver;
+    nubs::DirectTrajectory<S, nubs::solver::BlockThomas<S - 1>> solver;
     Eigen::MatrixXd head, tail, points;
     Eigen::VectorXd gradient;
     Timing mode;

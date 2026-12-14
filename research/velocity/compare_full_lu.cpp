@@ -1,5 +1,5 @@
 // All three solvers run in one process, with native coordinates for each phase.
-#include "block_thomas.hpp"
+#include <nubs/compact.hpp>
 #include "gcopter/minco.hpp"
 #include "legacy/NUBSTrajectory.hpp"
 #include <chrono>
@@ -24,7 +24,7 @@ template <int S> void compare(int m, bool uniform, int budget)
 {
     constexpr int K = 2 * S, P = K - 1;
     using Minco = std::conditional_t<S == 3, minco::MINCO_S3NU, minco::MINCO_S4NU>;
-    using Block = experiment::BlockTrajectory<S>;
+    using Block = nubs::BlockTrajectory<S>;
     legacy_nubs::NUBSTrajectoryT<3, S> old;
     Block block;
     Minco minco;

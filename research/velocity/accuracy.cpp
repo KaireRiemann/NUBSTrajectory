@@ -2,8 +2,7 @@
 #include "complete_objective.hpp"
 #include <nubs/compact.hpp>
 #ifdef BLOCK_REFERENCE
-#include "block_thomas.hpp"
-template<int S> using Candidate=experiment::BlockTrajectory<S>;
+template<int S> using Candidate=nubs::BlockTrajectory<S>;
 constexpr const char *candidateName="block";
 #else
 template<int S> using Candidate=nubs::CompactTrajectory<S>;
