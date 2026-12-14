@@ -1,0 +1,505 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="660" viewBox="0 0 1280 660" role="img" aria-labelledby="title desc">
+<title id="title">Uniform-Time Gradient Propagation · Shared Duration</title><desc id="desc">One time variable T with equal segments of length T / M · interior waypoints and the total-duration gradient. Median time per call in microseconds, lower is faster. Logarithmic axes.</desc>
+<rect width="1280" height="660" fill="white"/>
+<g fill="#202c3b" font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle">
+<text x="640.00" y="34.00" font-size="23" font-weight="700" >Uniform-Time Gradient Propagation · Shared Duration</text>
+<text x="640.00" y="59.00" font-size="14" font-weight="400" >One time variable T with equal segments of length T / M · interior waypoints and the total-duration gradient.</text>
+<path d="M372.00 87.00 L404.00 87.00" stroke="#0072b2" stroke-width="2.7"/>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<circle cx="388.00" cy="87.00" r="3.9"/>
+</g>
+<text x="414.00" y="92.00" font-size="14" font-weight="400" text-anchor="start">NUBS · block Thomas</text>
+<path d="M604.00 87.00 L636.00 87.00" stroke="#d55e00" stroke-width="2.7"/>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<rect x="615.40" y="82.40" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<text x="646.00" y="92.00" font-size="14" font-weight="400" text-anchor="start">NUBS · full LU</text>
+<path d="M800.00 87.00 L832.00 87.00" stroke="#009e73" stroke-width="2.7"/>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<path d="M816.00 82.00 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<text x="842.00" y="92.00" font-size="14" font-weight="400" text-anchor="start">MINCO</text>
+<text x="359.00" y="127.00" font-size="17" font-weight="700" >s = 3   minimum jerk</text>
+<rect x="89" y="150" width="540" height="430" fill="#f9fbfd"/>
+<path d="M89.00 580.00 L629.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="584.00" font-size="12" font-weight="400" text-anchor="end">0.02</text>
+<path d="M89.00 543.58 L629.00 543.58" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="547.58" font-size="12" font-weight="400" text-anchor="end">0.05</text>
+<path d="M89.00 516.04 L629.00 516.04" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="520.04" font-size="12" font-weight="400" text-anchor="end">0.1</text>
+<path d="M89.00 488.49 L629.00 488.49" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="492.49" font-size="12" font-weight="400" text-anchor="end">0.2</text>
+<path d="M89.00 452.08 L629.00 452.08" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="456.08" font-size="12" font-weight="400" text-anchor="end">0.5</text>
+<path d="M89.00 424.53 L629.00 424.53" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="428.53" font-size="12" font-weight="400" text-anchor="end">1</text>
+<path d="M89.00 396.98 L629.00 396.98" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="400.98" font-size="12" font-weight="400" text-anchor="end">2</text>
+<path d="M89.00 360.57 L629.00 360.57" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="364.57" font-size="12" font-weight="400" text-anchor="end">5</text>
+<path d="M89.00 333.02 L629.00 333.02" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="337.02" font-size="12" font-weight="400" text-anchor="end">10</text>
+<path d="M89.00 305.47 L629.00 305.47" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="309.47" font-size="12" font-weight="400" text-anchor="end">20</text>
+<path d="M89.00 269.06 L629.00 269.06" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="273.06" font-size="12" font-weight="400" text-anchor="end">50</text>
+<path d="M89.00 241.51 L629.00 241.51" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="245.51" font-size="12" font-weight="400" text-anchor="end">100</text>
+<path d="M89.00 213.96 L629.00 213.96" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="217.96" font-size="12" font-weight="400" text-anchor="end">200</text>
+<path d="M89.00 177.55 L629.00 177.55" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="181.55" font-size="12" font-weight="400" text-anchor="end">500</text>
+<path d="M89.00 150.00 L629.00 150.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="78.00" y="154.00" font-size="12" font-weight="400" text-anchor="end">1k</text>
+<path d="M89.00 150.00 L89.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="89.00" y="603.00" font-size="12" font-weight="400" >2</text>
+<path d="M136.84 150.00 L136.84 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="136.84" y="603.00" font-size="12" font-weight="400" >4</text>
+<path d="M184.68 150.00 L184.68 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="184.68" y="603.00" font-size="12" font-weight="400" >8</text>
+<path d="M232.52 150.00 L232.52 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="232.52" y="603.00" font-size="12" font-weight="400" >16</text>
+<path d="M280.36 150.00 L280.36 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="280.36" y="603.00" font-size="12" font-weight="400" >32</text>
+<path d="M328.20 150.00 L328.20 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="328.20" y="603.00" font-size="12" font-weight="400" >64</text>
+<path d="M376.04 150.00 L376.04 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="376.04" y="603.00" font-size="12" font-weight="400" >128</text>
+<path d="M423.88 150.00 L423.88 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="423.88" y="603.00" font-size="12" font-weight="400" >256</text>
+<path d="M471.72 150.00 L471.72 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="471.72" y="603.00" font-size="12" font-weight="400" >512</text>
+<path d="M517.92 150.00 L517.92 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="517.92" y="603.00" font-size="12" font-weight="400" >1k</text>
+<path d="M565.76 150.00 L565.76 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="565.76" y="603.00" font-size="12" font-weight="400" >2k</text>
+<path d="M629.00 150.00 L629.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="629.00" y="603.00" font-size="12" font-weight="400" >5k</text>
+<path d="M89.00 150.00 L89.00 580.00" stroke="#576375" stroke-width="1.5"/>
+<path d="M89.00 580.00 L629.00 580.00" stroke="#576375" stroke-width="1.5"/>
+<polyline points="89.00,512.39 136.84,485.19 184.68,455.82 232.52,429.05 280.36,401.87 328.20,374.27 376.04,346.40 423.88,317.83 471.72,290.23 517.92,263.76 565.76,235.50 593.74,218.87 613.60,208.26 629.00,199.39" stroke="#009e73" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 2 · 0.10962 µs</title>
+<path d="M89.00 507.39 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 4 · 0.2173 µs</title>
+<path d="M136.84 480.19 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 8 · 0.455 µs</title>
+<path d="M184.68 450.82 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 16 · 0.89256 µs</title>
+<path d="M232.52 424.05 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 32 · 1.7685 µs</title>
+<path d="M280.36 396.87 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 64 · 3.5414 µs</title>
+<path d="M328.20 369.27 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 128 · 7.1419 µs</title>
+<path d="M376.04 341.40 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 256 · 14.654 µs</title>
+<path d="M423.88 312.83 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 512 · 29.352 µs</title>
+<path d="M471.72 285.23 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 1000 · 57.126 µs</title>
+<path d="M517.92 258.76 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 2000 · 116.34 µs</title>
+<path d="M565.76 230.50 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 3000 · 176.75 µs</title>
+<path d="M593.74 213.87 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 4000 · 230.85 µs</title>
+<path d="M613.60 203.26 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 3 · M = 5000 · 288.6 µs</title>
+<path d="M629.00 194.39 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<polyline points="89.00,394.20 136.84,391.52 184.68,382.95 232.52,371.67 280.36,356.09 328.20,336.17 376.04,312.44 423.88,287.53 471.72,260.97 517.92,235.45 565.76,208.22 593.74,192.37 613.60,180.99 629.00,172.18" stroke="#d55e00" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 2 · 2.1451 µs</title>
+<rect x="84.40" y="389.60" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 4 · 2.2945 µs</title>
+<rect x="132.24" y="386.92" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 8 · 2.8471 µs</title>
+<rect x="180.08" y="378.35" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 16 · 3.7815 µs</title>
+<rect x="227.92" y="367.07" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 32 · 5.5958 µs</title>
+<rect x="275.76" y="351.49" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 64 · 9.2369 µs</title>
+<rect x="323.60" y="331.57" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 128 · 16.784 µs</title>
+<rect x="371.44" y="307.84" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 256 · 31.415 µs</title>
+<rect x="419.28" y="282.93" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 512 · 61.279 µs</title>
+<rect x="467.12" y="256.37" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 1000 · 116.48 µs</title>
+<rect x="513.32" y="230.85" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 2000 · 231.09 µs</title>
+<rect x="561.16" y="203.62" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 3000 · 344.36 µs</title>
+<rect x="589.14" y="187.77" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 4000 · 458.46 µs</title>
+<rect x="609.00" y="176.39" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 3 · M = 5000 · 572.31 µs</title>
+<rect x="624.40" y="167.58" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<polyline points="89.00,550.78 136.84,527.02 184.68,501.39 232.52,473.45 280.36,445.87 328.20,417.34 376.04,390.26 423.88,362.69 471.72,335.29 517.92,308.51 565.76,280.17 593.74,263.58 613.60,252.62 629.00,243.90" stroke="#0072b2" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 2 · 0.041721 µs</title>
+<circle cx="89.00" cy="550.78" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 4 · 0.075851 µs</title>
+<circle cx="136.84" cy="527.02" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 8 · 0.14458 µs</title>
+<circle cx="184.68" cy="501.39" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 16 · 0.29203 µs</title>
+<circle cx="232.52" cy="473.45" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 32 · 0.58444 µs</title>
+<circle cx="280.36" cy="445.87" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 64 · 1.1981 µs</title>
+<circle cx="328.20" cy="417.34" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 128 · 2.3688 µs</title>
+<circle cx="376.04" cy="390.26" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 256 · 4.7395 µs</title>
+<circle cx="423.88" cy="362.69" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 512 · 9.4437 µs</title>
+<circle cx="471.72" cy="335.29" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 1000 · 18.529 µs</title>
+<circle cx="517.92" cy="308.51" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 2000 · 37.803 µs</title>
+<circle cx="565.76" cy="280.17" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 3000 · 57.391 µs</title>
+<circle cx="593.74" cy="263.58" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 4000 · 75.605 µs</title>
+<circle cx="613.60" cy="252.62" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 3 · M = 5000 · 94.155 µs</title>
+<circle cx="629.00" cy="243.90" r="3.9"/>
+</g>
+<rect x="396" y="460" width="215" height="102" rx="6" fill="white" stroke="#d4dfe9"/>
+<text x="410.00" y="481.00" font-size="13" font-weight="700" text-anchor="start">M = 1,000</text>
+<text x="596.00" y="481.00" font-size="12" font-weight="400" text-anchor="end">µs / call</text>
+<path d="M410.00 490.00 L597.00 490.00" stroke="#e4eaf0" stroke-width="1"/>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<circle cx="414.00" cy="505.00" r="3.9"/>
+</g>
+<text x="426.00" y="509.00" font-size="12" font-weight="400" text-anchor="start">NUBS · block Thomas</text>
+<text x="596.00" y="509.00" font-size="13" font-weight="700" text-anchor="end">18.53</text>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<rect x="409.40" y="521.40" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<text x="426.00" y="530.00" font-size="12" font-weight="400" text-anchor="start">NUBS · full LU</text>
+<text x="596.00" y="530.00" font-size="13" font-weight="700" text-anchor="end">116.48</text>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<path d="M414.00 542.00 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<text x="426.00" y="551.00" font-size="12" font-weight="400" text-anchor="start">MINCO</text>
+<text x="596.00" y="551.00" font-size="13" font-weight="700" text-anchor="end">57.13</text>
+<text x="971.00" y="127.00" font-size="17" font-weight="700" >s = 4   minimum snap</text>
+<rect x="701" y="150" width="540" height="430" fill="#f9fbfd"/>
+<path d="M701.00 580.00 L1241.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 543.58 L1241.00 543.58" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 516.04 L1241.00 516.04" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 488.49 L1241.00 488.49" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 452.08 L1241.00 452.08" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 424.53 L1241.00 424.53" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 396.98 L1241.00 396.98" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 360.57 L1241.00 360.57" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 333.02 L1241.00 333.02" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 305.47 L1241.00 305.47" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 269.06 L1241.00 269.06" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 241.51 L1241.00 241.51" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 213.96 L1241.00 213.96" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 177.55 L1241.00 177.55" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 150.00 L1241.00 150.00" stroke="#dde5ee" stroke-width="1"/>
+<path d="M701.00 150.00 L701.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="701.00" y="603.00" font-size="12" font-weight="400" >2</text>
+<path d="M748.84 150.00 L748.84 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="748.84" y="603.00" font-size="12" font-weight="400" >4</text>
+<path d="M796.68 150.00 L796.68 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="796.68" y="603.00" font-size="12" font-weight="400" >8</text>
+<path d="M844.52 150.00 L844.52 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="844.52" y="603.00" font-size="12" font-weight="400" >16</text>
+<path d="M892.36 150.00 L892.36 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="892.36" y="603.00" font-size="12" font-weight="400" >32</text>
+<path d="M940.20 150.00 L940.20 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="940.20" y="603.00" font-size="12" font-weight="400" >64</text>
+<path d="M988.04 150.00 L988.04 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="988.04" y="603.00" font-size="12" font-weight="400" >128</text>
+<path d="M1035.88 150.00 L1035.88 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="1035.88" y="603.00" font-size="12" font-weight="400" >256</text>
+<path d="M1083.72 150.00 L1083.72 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="1083.72" y="603.00" font-size="12" font-weight="400" >512</text>
+<path d="M1129.92 150.00 L1129.92 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="1129.92" y="603.00" font-size="12" font-weight="400" >1k</text>
+<path d="M1177.76 150.00 L1177.76 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="1177.76" y="603.00" font-size="12" font-weight="400" >2k</text>
+<path d="M1241.00 150.00 L1241.00 580.00" stroke="#dde5ee" stroke-width="1"/>
+<text x="1241.00" y="603.00" font-size="12" font-weight="400" >5k</text>
+<path d="M701.00 150.00 L701.00 580.00" stroke="#576375" stroke-width="1.5"/>
+<path d="M701.00 580.00 L1241.00 580.00" stroke="#576375" stroke-width="1.5"/>
+<polyline points="701.00,495.71 748.84,466.79 796.68,437.59 844.52,410.37 892.36,382.35 940.20,354.66 988.04,326.86 1035.88,298.41 1083.72,269.80 1129.92,242.87 1177.76,214.98 1205.74,200.31 1225.60,189.04 1241.00,180.10" stroke="#009e73" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 2 · 0.16676 µs</title>
+<path d="M701.00 490.71 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 4 · 0.34524 µs</title>
+<path d="M748.84 461.79 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 8 · 0.71997 µs</title>
+<path d="M796.68 432.59 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 16 · 1.4279 µs</title>
+<path d="M844.52 405.37 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 32 · 2.89 µs</title>
+<path d="M892.36 377.35 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 64 · 5.8008 µs</title>
+<path d="M940.20 349.66 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 128 · 11.676 µs</title>
+<path d="M988.04 321.86 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 256 · 23.887 µs</title>
+<path d="M1035.88 293.41 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 512 · 49.07 µs</title>
+<path d="M1083.72 264.80 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 1000 · 96.641 µs</title>
+<path d="M1129.92 237.87 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 2000 · 194.95 µs</title>
+<path d="M1177.76 209.98 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 3000 · 282.02 µs</title>
+<path d="M1205.74 195.31 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 4000 · 374.48 µs</title>
+<path d="M1225.60 184.04 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<title>MINCO · s = 4 · M = 5000 · 468.94 µs</title>
+<path d="M1241.00 175.10 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<polyline points="701.00,342.15 748.84,341.12 796.68,337.38 844.52,331.51 892.36,321.47 940.20,307.70 988.04,289.38 1035.88,267.21 1083.72,242.69 1129.92,217.81 1177.76,191.13 1205.74,174.96 1225.60,164.04 1241.00,154.70" stroke="#d55e00" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 2 · 7.9463 µs</title>
+<rect x="696.40" y="337.55" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 4 · 8.1568 µs</title>
+<rect x="744.24" y="336.52" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 8 · 8.9597 µs</title>
+<rect x="792.08" y="332.78" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 16 · 10.387 µs</title>
+<rect x="839.92" y="326.91" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 32 · 13.372 µs</title>
+<rect x="887.76" y="316.87" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 64 · 18.909 µs</title>
+<rect x="935.60" y="303.10" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 128 · 29.981 µs</title>
+<rect x="983.44" y="284.78" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 256 · 52.378 µs</title>
+<rect x="1031.28" y="262.61" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 512 · 97.067 µs</title>
+<rect x="1079.12" y="238.09" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 1000 · 181.53 µs</title>
+<rect x="1125.32" y="213.21" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 2000 · 355.26 µs</title>
+<rect x="1173.16" y="186.53" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 3000 · 533.57 µs</title>
+<rect x="1201.14" y="170.36" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 4000 · 702.36 µs</title>
+<rect x="1221.00" y="159.44" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<title>NUBS · full LU · s = 4 · M = 5000 · 888.52 µs</title>
+<rect x="1236.40" y="150.10" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<polyline points="701.00,534.13 748.84,509.57 796.68,483.78 844.52,457.81 892.36,430.32 940.20,402.36 988.04,374.88 1035.88,347.35 1083.72,319.56 1129.92,292.60 1177.76,264.29 1205.74,248.57 1225.60,237.45 1241.00,228.15" stroke="#0072b2" fill="none" stroke-width="2.35" stroke-linejoin="round"/>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 2 · 0.063435 µs</title>
+<circle cx="701.00" cy="534.13" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 4 · 0.11768 µs</title>
+<circle cx="748.84" cy="509.57" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 8 · 0.22515 µs</title>
+<circle cx="796.68" cy="483.78" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 16 · 0.43279 µs</title>
+<circle cx="844.52" cy="457.81" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 32 · 0.86434 µs</title>
+<circle cx="892.36" cy="430.32" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 64 · 1.7467 µs</title>
+<circle cx="940.20" cy="402.36" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 128 · 3.4874 µs</title>
+<circle cx="988.04" cy="374.88" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 256 · 6.9725 µs</title>
+<circle cx="1035.88" cy="347.35" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 512 · 14.031 µs</title>
+<circle cx="1083.72" cy="319.56" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 1000 · 27.649 µs</title>
+<circle cx="1129.92" cy="292.60" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 2000 · 56.364 µs</title>
+<circle cx="1177.76" cy="264.29" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 3000 · 83.724 µs</title>
+<circle cx="1205.74" cy="248.57" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 4000 · 110.75 µs</title>
+<circle cx="1225.60" cy="237.45" r="3.9"/>
+</g>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<title>NUBS · block Thomas · s = 4 · M = 5000 · 139.94 µs</title>
+<circle cx="1241.00" cy="228.15" r="3.9"/>
+</g>
+<rect x="1008" y="460" width="215" height="102" rx="6" fill="white" stroke="#d4dfe9"/>
+<text x="1022.00" y="481.00" font-size="13" font-weight="700" text-anchor="start">M = 1,000</text>
+<text x="1208.00" y="481.00" font-size="12" font-weight="400" text-anchor="end">µs / call</text>
+<path d="M1022.00 490.00 L1209.00 490.00" stroke="#e4eaf0" stroke-width="1"/>
+<g fill="#0072b2" stroke="white" stroke-width="1.2">
+<circle cx="1026.00" cy="505.00" r="3.9"/>
+</g>
+<text x="1038.00" y="509.00" font-size="12" font-weight="400" text-anchor="start">NUBS · block Thomas</text>
+<text x="1208.00" y="509.00" font-size="13" font-weight="700" text-anchor="end">27.65</text>
+<g fill="#d55e00" stroke="white" stroke-width="1.2">
+<rect x="1021.40" y="521.40" width="9.2" height="9.2" rx="0.9"/>
+</g>
+<text x="1038.00" y="530.00" font-size="12" font-weight="400" text-anchor="start">NUBS · full LU</text>
+<text x="1208.00" y="530.00" font-size="13" font-weight="700" text-anchor="end">181.53</text>
+<g fill="#009e73" stroke="white" stroke-width="1.2">
+<path d="M1026.00 542.00 l5 5 -5 5 -5 -5 Z"/>
+</g>
+<text x="1038.00" y="551.00" font-size="12" font-weight="400" text-anchor="start">MINCO</text>
+<text x="1208.00" y="551.00" font-size="13" font-weight="700" text-anchor="end">96.64</text>
+<text x="0.00" y="0.00" font-size="14" font-weight="400" transform="translate(23 365) rotate(-90)">Median time per call (µs, log scale)</text>
+<text x="640.00" y="639.00" font-size="14" font-weight="400" >Piece count M (log scale)    ·    Lower is faster</text>
+</g></svg>

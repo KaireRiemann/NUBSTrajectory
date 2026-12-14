@@ -4,7 +4,127 @@ A lightweight C++ header-only implementation of **non-uniform B-spline (NUBS) tr
 
 > **NUBS** means **Non-Uniform B-Spline**. It is not NURBS: no rational weights are used.
 
-## Features
+## Research update · Block Thomas construction and time gradients
+
+The experimental 3D solver reduces the linear system to **one unknown control
+point per interior waypoint**. With 1,000 segments, it solves 999 rows for
+either minimum jerk or minimum snap. It also computes gradients for all 1,000
+segment durations with one transposed block solve.
+
+Across 56 combinations of segment count, order and time grid, the block solver
+had the lowest median backward time. With 1,000 nonuniform segments, it was
+**1.40× faster than MINCO for minimum jerk and 1.53× faster for minimum snap**.
+These measurements cover gradient propagation from prepared partial derivatives.
+The public API examples below describe the library separately from this experiment.
+
+### From control points to a block tridiagonal system
+
+For $M$ segments and derivative order $s$, a clamped spline of degree $2s-1$
+has $M+2s-1$ control points. Simple interior knots enforce continuity through
+derivative order $2s-2$. At each endpoint, the prescribed position and
+derivatives through order $s-1$ determine $s$ controls. Moving their contributions
+to the right-hand side leaves $M+2s-1-2s=M-1$ unknowns per axis.
+
+| Objective | Degree | Original NUBS LU | Block NUBS | Block width | MINCO |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Minimum jerk ($s=3$) | 5 | $M+5$ | **$M-1$** | $2$ | $6M$ |
+| Minimum snap ($s=4$) | 7 | $M+7$ | **$M-1$** | $3$ | $8M$ |
+
+All sizes count scalar equations per axis. The three coordinates share a
+factorization. The reduced matrix has half-bandwidth $s-1$, so grouping
+$s-1$ consecutive controls gives a **block tridiagonal** matrix. Each block
+couples only to its immediate neighbors. The outer optimization variables
+remain the interior waypoints $Q$ and segment durations $h$.
+
+### How the backward pass works
+
+Write the interior controls as $X$ and the reduced interpolation equations as
+$A(h)X=R(Q,h)$. Given a scalar objective $J$, the block Thomas factors also
+solve the following transposed system for the adjoint.
+
+$$
+A^\mathsf{T}\Lambda=\frac{\partial J}{\partial X},
+\qquad
+dJ=\left.dJ\right|_{X\text{ fixed}}+
+\left\langle\Lambda,dR-(dA)X\right\rangle_F.
+$$
+
+The adjoint supplies the waypoint gradients. For the time gradients, the control
+points of the first derivative spline encode the velocity contributions shared by adjacent
+segments. Two sweeps reuse these contributions across knot interfaces, then
+apply the local time-scaling and endpoint corrections. This gives all $M$
+duration gradients without a separate solve per duration. Construction and
+backward propagation both take $O(M)$ work for fixed $s$.
+
+### Benchmark results
+
+Median microseconds per call at **1,000 segments**. Lower is faster.
+The last column divides MINCO time by block NUBS time.
+
+| Grid | Stage | Order | Block NUBS | Full LU NUBS | MINCO | Speedup vs MINCO |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Uniform | Construction | 3 | **13.21** | 58.34 | 105.68 | 8.00× |
+| Uniform | Construction | 4 | **28.72** | 85.70 | 190.00 | 6.62× |
+| Nonuniform | Construction | 3 | **56.46** | 57.72 | 105.82 | 1.87× |
+| Nonuniform | Construction | 4 | 123.51 | **85.20** | 188.29 | 1.52× |
+| Uniform | Backward | 3 | **40.46** | 116.81 | 57.01 | 1.41× |
+| Uniform | Backward | 4 | **61.76** | 181.70 | 95.44 | 1.55× |
+| Nonuniform | Backward | 3 | **40.98** | 116.56 | 57.18 | 1.40× |
+| Nonuniform | Backward | 4 | **61.31** | 183.24 | 93.84 | 1.53× |
+
+**Nonuniform time gradients.** At 1,000 segments, changing from equal
+durations to a longest-to-shortest ratio near 10 changed backward time by
+less than 1.5% for both orders. Both grids return all waypoint and individual
+duration gradients.
+
+![Nonuniform grid, waypoint and independent duration gradients](research/velocity/results/full_lu/nonuniform_gradient.svg)
+
+<details>
+<summary>Uniform grid · independent duration gradients</summary>
+
+![Uniform grid, waypoint and independent duration gradients](research/velocity/results/full_lu/uniform_gradient.svg)
+
+</details>
+
+**Construction.** Full LU was fastest for nonuniform minimum snap at all
+tested sizes from 32 to 5,000 segments. The implementations return different
+native representations. Full LU returns controls, block NUBS also prepares
+normalized polynomial coefficients, and MINCO returns physical-time coefficients.
+On uniform grids, block NUBS reuses the unit-grid factorization across calls.
+
+![Nonuniform grid, trajectory construction](research/velocity/results/full_lu/nonuniform_construction.svg)
+
+<details>
+<summary>Uniform grid · repeated trajectory construction</summary>
+
+![Uniform grid, trajectory construction](research/velocity/results/full_lu/uniform_construction.svg)
+
+</details>
+
+<details>
+<summary>Uniform grid · one shared total duration</summary>
+
+When the optimizer enforces $h_i=T/M$, the time gradient is
+$dJ/dT=(1/M)\sum_i \partial J/\partial h_i$. Block NUBS computes this
+direction directly. The two baselines compute all duration gradients and
+take their mean. All methods still return the waypoint gradients.
+
+![Uniform grid, waypoint gradients and one total-duration gradient](research/velocity/results/full_lu/uniform_total_gradient.svg)
+
+</details>
+
+**Measurement scope.** The [benchmark data](research/velocity/results/full_lu/timings.csv)
+cover 14 sizes from 2 to 5,000 segments, two orders and two grids. The full LU
+baseline uses [revision 7526d80](https://github.com/KaireRiemann/NUBSTrajectory/tree/7526d80fb0d4fdc25fc5052757b8943637e95397)
+with all boundary rows intact. Each point is the median of 27 batch averages
+on one Ryzen 7 9700X logical CPU using GCC 13.3, double precision and `-O3`.
+The backward benchmark uses the same scalar objective in each native basis,
+with sampling and conversion of partial derivatives outside the timer.
+The maximum componentwise difference in duration gradients, scaled by
+$\max(1, |x|, |y|)$, was $4.65\times10^{-10}$ on these inputs. The timings
+exclude the outer optimizer and do not cover extreme duration ratios.
+
+## Public API features
 
 - Construct non-uniform B-spline trajectories from boundary states, intermediate waypoints, and segment durations.
 - Support common minimum-control-effort system orders:
@@ -59,9 +179,9 @@ $$
 
 Here `A(T)` is assembled from the boundary and waypoint constraints, while `b(P)` contains the prescribed boundary states and intermediate waypoints. Since the B-spline basis has local support, this system is banded.
 
-## Smaller Forward Construction System
+## Full LU baseline and control count
 
-For a trajectory with `M` segments and system order `s`, NUBSTrajectory solves for
+For a trajectory with `M` segments and system order `s`, the original full LU formulation solves for
 
 $$
 N_c = M + 2s - 1
@@ -322,7 +442,9 @@ It checks uniform NUBS against `JerkOpt` and `SnapOpt` for objective and
 sampled position/velocity/acceleration consistency, then prints construction
 and evaluation timings.
 
-Construction-speed benchmark and plot:
+### Earlier uniform construction benchmark
+
+This comparison uses the full LU and dedicated uniform solvers. The block Thomas experiment appears above.
 
 ```bash
 ./bin/bench_large_scale_construction 1000 build/uniform_construction_speed.csv
@@ -362,7 +484,9 @@ uniform-time path.
 
 ![NUBS and MINCO equivalence for a minimum-snap trajectory](docs/images/fig2_nubs_minco_equivalence.svg)
 
-![NUBS versus MINCO forward-system dimensions](docs/images/fig3_system_dimension_comparison.svg)
+The dimension plot below counts every B-spline control, including the endpoint controls eliminated by the block solver.
+
+![Full LU NUBS versus MINCO forward-system dimensions](docs/images/fig3_system_dimension_comparison.svg)
 
 The non-uniform construction benchmark compares NUBS and MINCO for
 `s = 3, 4` and `M = 2, 4, 8, 16, 32, 64` segments. Its first argument is the
@@ -400,7 +524,7 @@ The error and conditioning plots use logarithmic vertical axes. The
 uniform-time reduced matrix is intentionally plotted as a horizontal series:
 for a fixed piece count it is independent of the non-uniform allocation ratio.
 
-### Gradient Construction and Propagation Timing
+### Full LU energy gradient timing
 
 The following benchmark uses identical preconstructed trajectories and shared
 waypoint/duration decision variables. It separates (1) native direct-gradient
