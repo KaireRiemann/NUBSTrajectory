@@ -238,8 +238,8 @@ int main(int argc, char **argv)
         const std::vector<int> piece_counts = {2, 4, 8, 16, 32, 64};
         std::vector<BenchmarkRow> rows;
         rows.reserve(3 * piece_counts.size());
-        std::cout << "[Scalar-reverse NUBS vs MINCO gradient benchmark]" << std::endl;
-        std::cout << "direct = native internal gradient construction; full = propagated gradient in shared waypoint/time variables" << std::endl;
+        std::cout << "[NUBS vs MINCO energy-gradient benchmark]" << std::endl;
+        std::cout << "direct = reference internal-coordinate gradient; full = production waypoint/time gradient (NUBS endpoint identities); these are independent timings" << std::endl;
         for (const int piece_num : piece_counts)
         {
             rows.push_back(runOne<2>(piece_num, runs));

@@ -3,6 +3,8 @@
 
 #include <Eigen/Dense>
 #include "nubs/banded_system.hpp"
+#include "nubs/clamped_system.hpp"
+#include "nubs/polynomial_cache.hpp"
 #include "nubs/basis.hpp"
 #include "nubs/dual.hpp"
 #include "nubs/timing_stencil.hpp"
@@ -34,6 +36,7 @@ protected:
     mutable Eigen::MatrixXd knotJacobian;
     Eigen::Matrix<double, Eigen::Dynamic, Dim> control_points;
     double last_linear_solve_relative_residual_ = 0.0;
+    mutable PolynomialCache<Dim, MaxP> polynomial_cache_;
 
     static constexpr double min_duration = 1.0e-8;
     static constexpr double finite_diff_rel_eps = 1.0e-5;
@@ -106,6 +109,8 @@ protected:
         {
             throw std::runtime_error("NUBSTrajectory::generate(): tailState.cols() must be at least system order.");
         }
+        if (!P_inner.allFinite() || !headState.leftCols(s).allFinite() || !tailState.leftCols(s).allFinite())
+            throw std::invalid_argument("NUBSTrajectory::generate(): states must be finite");
     }
 
     struct Jet
@@ -276,7 +281,7 @@ protected:
                                    const Eigen::VectorXd &u_vec,
                                    BandedSystem &A_out) const
     {
-        A_out.create(N_c, p, p);
+        A_out.create(N_c, s - 1, s - 1);
         int row = 0;
         Eigen::Matrix<double, MaxP + 1, MaxP + 1> ders;
 
@@ -285,7 +290,7 @@ protected:
             dersBasisFuns(d, p, u_vec(p), u_vec, ders);
             for (int j = 0; j <= p; ++j)
             {
-                A_out(row, j) = ders(d, j);
+                if (std::abs(row - j) <= s - 1) A_out(row, j) = ders(d, j);
             }
             ++row;
         }
@@ -296,7 +301,8 @@ protected:
             dersBasisFuns(0, span, u_vec(span), u_vec, ders);
             for (int j = 0; j <= p; ++j)
             {
-                A_out(row, span - p + j) = ders(0, j);
+                const int col = span - p + j;
+                if (std::abs(row - col) <= s - 1) A_out(row, col) = ders(0, j);
             }
             ++row;
         }
@@ -307,7 +313,8 @@ protected:
             dersBasisFuns(d, N_c - 1, t_end, u_vec, ders);
             for (int j = 0; j <= p; ++j)
             {
-                A_out(row, N_c - 1 - p + j) = ders(d, j);
+                const int col = N_c - 1 - p + j;
+                if (std::abs(row - col) <= s - 1) A_out(row, col) = ders(d, j);
             }
             ++row;
         }
@@ -736,12 +743,13 @@ protected:
     }
 
 public:
-    BandedSystem A;
+    ClampedSystem A;
+    using PolynomialCoefficients = typename PolynomialCache<Dim, MaxP>::Coefficients;
 
     explicit NUBSTrajectory(const int sys_order = 3)
         : s(sys_order), p(2 * sys_order - 1), order(2 * sys_order), N_c(0)
     {
-        if (p > MaxP)
+        if (s < 2 || s > 4 || p > MaxP)
         {
             throw std::runtime_error("Increase MaxP template argument.");
         }
@@ -761,6 +769,154 @@ public:
     inline double getLastLinearSolveRelativeResidual() const
     {
         return last_linear_solve_relative_residual_;
+    }
+
+    inline int getReducedSystemSize() const { return std::max(0, getPieceNum() - 1); }
+
+    // Coefficients of x_i(alpha), alpha in [0,1], in ascending powers.
+    // Views are invalidated by the next generate(). Independent readers may
+    // share the prepared cache; preparation itself requires exclusive access.
+    inline void prepareEvaluationCache() const
+    {
+        polynomial_cache_.prepare(durations_, control_points, p);
+    }
+
+    inline const std::vector<PolynomialCoefficients> &normalizedCoefficients() const
+    {
+        prepareEvaluationCache();
+        return polynomial_cache_.coefficients();
+    }
+
+    inline Eigen::Matrix<double, Dim, 1> evaluatePiece(
+        const int piece, const double alpha, const int derivative = 0) const
+    {
+        if (piece < 0 || piece >= getPieceNum() || derivative < 0 ||
+            !std::isfinite(alpha) || alpha < 0.0 || alpha > 1.0)
+            throw std::invalid_argument("NUBS::evaluatePiece: invalid piece, alpha or derivative");
+        prepareEvaluationCache();
+        return polynomial_cache_.evaluate(piece, alpha, derivative, p, durations_(piece));
+    }
+
+    // Pull back a state partial at a fixed normalized sample coordinate.
+    // Quadrature weights and explicit absolute-time costs belong to the caller.
+    inline void addSampleGradient(
+        int piece, double alpha, int derivative,
+        const Eigen::Matrix<double, Dim, 1> &state_gradient,
+        std::vector<PolynomialCoefficients> &coefficient_partials,
+        Eigen::VectorXd &duration_partials) const
+    {
+        if (coefficient_partials.size() != static_cast<std::size_t>(getPieceNum()) ||
+            duration_partials.size() != getPieceNum())
+            throw std::invalid_argument("NUBS::addSampleGradient: workspace size mismatch");
+        const auto value = evaluatePiece(piece, alpha, derivative);
+        PolynomialCache<Dim, MaxP>::addStateSeed(coefficient_partials[piece],
+            alpha, derivative, p, durations_(piece), state_gradient);
+        duration_partials(piece) -= derivative * state_gradient.dot(value) / durations_(piece);
+    }
+
+    // Generic objective pullback: one reduced transpose solve, followed by one
+    // extraction reverse per piece. Boundary multiplier seeds retain the full
+    // dependence of clamped controls on time, including nonzero endpoint jets.
+    inline void backward(const std::vector<PolynomialCoefficients> &coefficient_partials,
+                         const Eigen::VectorXd &duration_partials,
+                         Eigen::MatrixXd &grad_points, Eigen::VectorXd &grad_times) const
+    {
+        const int M = getPieceNum();
+        if (coefficient_partials.size() != static_cast<std::size_t>(M) ||
+            duration_partials.size() != M)
+            throw std::invalid_argument("NUBS::backward: workspace size mismatch");
+        prepareEvaluationCache();
+        Eigen::Matrix<double, Eigen::Dynamic, Dim> adjoint =
+            Eigen::Matrix<double, Eigen::Dynamic, Dim>::Zero(N_c, Dim);
+        for (int i = 0; i < M; ++i)
+            polynomial_cache_.accumulateControlGradient(i, p, coefficient_partials[i], adjoint);
+        A.solveAdj(adjoint);
+        grad_points = adjoint.middleRows(s, M - 1);
+        grad_times = duration_partials;
+        for (int i = 0; i < M; ++i)
+        {
+            PolynomialCoefficients seed = coefficient_partials[i];
+            if (i > 0) seed.row(0) -= adjoint.row(s + i - 1);
+            if (i == 0)
+            {
+                for (int r = 0; r < s; ++r)
+                {
+                    const Eigen::Matrix<double, Dim, 1> lambda = adjoint.row(r).transpose();
+                    PolynomialCache<Dim, MaxP>::addStateSeed(seed, 0.0, r, p, durations_(i), -lambda);
+                    grad_times(i) += r * lambda.dot(polynomial_cache_.evaluate(i, 0.0, r, p, durations_(i))) / durations_(i);
+                }
+            }
+            if (i == M - 1)
+            {
+                for (int r = 0; r < s; ++r)
+                {
+                    const Eigen::Matrix<double, Dim, 1> lambda = adjoint.row(N_c - 1 - r).transpose();
+                    PolynomialCache<Dim, MaxP>::addStateSeed(seed, 1.0, r, p, durations_(i), -lambda);
+                    grad_times(i) += r * lambda.dot(polynomial_cache_.evaluate(i, 1.0, r, p, durations_(i))) / durations_(i);
+                }
+            }
+            polynomial_cache_.accumulateTimeGradient(i, p, durations_, control_points, seed, grad_times);
+        }
+    }
+
+    // Exact Gauss integration of the squared s-th derivative. No differentiation
+    // of moving basis functions is needed for the stationary energy gradient.
+    inline double getEnergyCached() const
+    {
+        prepareEvaluationCache();
+        static constexpr double nodes[3][4] = {
+            {-0.5773502691896258, 0.5773502691896258, 0.0, 0.0},
+            {-0.7745966692414834, 0.0, 0.7745966692414834, 0.0},
+            {-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526}};
+        static constexpr double weights[3][4] = {
+            {1.0, 1.0, 0.0, 0.0},
+            {0.5555555555555556, 0.8888888888888889, 0.5555555555555556, 0.0},
+            {0.3478548451374539, 0.6521451548625461, 0.6521451548625461, 0.3478548451374539}};
+        double energy = 0.0;
+        for (int i = 0; i < getPieceNum(); ++i)
+            for (int j = 0; j < s; ++j)
+                energy += 0.5 * durations_(i) * weights[s - 2][j] *
+                    polynomial_cache_.evaluate(i, 0.5 * (nodes[s - 2][j] + 1.0), s, p, durations_(i)).squaredNorm();
+        return energy;
+    }
+
+    inline void getEnergyAndEndpointGrad(double &cost, Eigen::MatrixXd &grad_points,
+                                         Eigen::VectorXd &grad_times) const
+    {
+        cost = getEnergyCached();
+        const int M = getPieceNum();
+        grad_points.setZero(M - 1, Dim);
+        grad_times.resize(M);
+        const double sign = ((s - 1) % 2) ? -1.0 : 1.0;
+        for (int i = 0; i < M; ++i)
+        {
+            // At the left endpoint, derivatives are scaled individual power
+            // coefficients: no basis reverse or repeated Horner evaluation.
+            std::array<Eigen::Matrix<double, Dim, 1>, MaxP + 1> derivatives;
+            double factor = 1.0;
+            for (int r = 1; r <= p; ++r)
+            {
+                factor *= r / durations_(i);
+                derivatives[r] = factor * polynomial_cache_.coefficients()[i].row(r).transpose();
+            }
+            double time_gradient = -derivatives[s].squaredNorm();
+            for (int r = 0; r < s - 1; ++r)
+            {
+                const double alternating = ((s - 1 - r) % 2) ? -1.0 : 1.0;
+                time_gradient -= 2.0 * alternating * derivatives[r + 1].dot(derivatives[p - r]);
+            }
+            grad_times(i) = time_gradient;
+            if (i > 0) grad_points.row(i - 1) -= 2.0 * sign * derivatives[p].transpose();
+            if (i + 1 < M) grad_points.row(i) += 2.0 * sign * derivatives[p].transpose();
+        }
+    }
+
+    inline void getEnergyAndRatioEndpointGrad(double &cost, Eigen::MatrixXd &grad_points,
+                                               double &grad_total_time) const
+    {
+        Eigen::VectorXd grad_times;
+        getEnergyAndEndpointGrad(cost, grad_points, grad_times);
+        grad_total_time = grad_times.dot(durations_) / getTotalDuration();
     }
 
     inline static double conditionNumber2(const BandedSystem &system)
@@ -917,7 +1073,10 @@ public:
         double current_t = 0.0;
         for (int i = 0; i < T.size(); ++i)
         {
-            current_t += T(i);
+            const double next_t = current_t + T(i);
+            if (!std::isfinite(next_t) || !(next_t > current_t))
+                throw std::runtime_error("NUBS: cumulative knot times are not representably increasing");
+            current_t = next_t;
             u(p + 1 + i) = current_t;
         }
         for (int i = p + 1 + T.size(); i < num_knots; ++i)
@@ -996,6 +1155,7 @@ public:
         const int M = T.size();
         N_c = getCtrlPtNum(M);
         durations_ = T;
+        polynomial_cache_.invalidate();
         P_full.resize(N_c, Dim);
         knots = generateKnots(T, N_c);
         knotJacobian.resize(0, 0);
@@ -1018,7 +1178,7 @@ public:
         }
 
         const Eigen::Matrix<double, Eigen::Dynamic, Dim> rhs = b;
-        A.factorizeLU();
+        A.factorizeClamped(s);
         A.solve(b);
         last_linear_solve_relative_residual_ =
             A.relativeResidualInfinityNorm(b, rhs);
@@ -1063,30 +1223,14 @@ public:
     inline Eigen::Matrix<double, Dim, 1> evaluate(double t,
                                                   const int d_ord = 0) const
     {
-        if (d_ord > p)
-        {
-            return Eigen::Matrix<double, Dim, 1>::Zero();
-        }
-        if (t <= 0.0)
-        {
-            t = 0.0;
-        }
-        const double total_duration = getTotalDuration();
-        if (t >= total_duration)
-        {
-            t = std::max(0.0, total_duration - 1.0e-12);
-        }
-
-        const int span = findSpan(t, N_c, knots);
-        Eigen::Matrix<double, MaxP + 1, MaxP + 1> ders;
-        dersBasisFuns(d_ord, span, t, knots, ders);
-        Eigen::Matrix<double, Dim, 1> res =
-            Eigen::Matrix<double, Dim, 1>::Zero();
-        for (int j = 0; j <= p; ++j)
-        {
-            res += ders(d_ord, j) * control_points.row(span - p + j).transpose();
-        }
-        return res;
+        if (d_ord < 0 || !std::isfinite(t))
+            throw std::invalid_argument("NUBS::evaluate: invalid time or derivative");
+        this->prepareEvaluationCache();
+        t = std::clamp(t, 0.0, this->getTotalDuration());
+        const int piece = this->findSpan(t, this->N_c, this->knots) - this->p;
+        const double alpha = std::clamp((t - this->knots(this->p + piece)) /
+                                       this->durations_(piece), 0.0, 1.0);
+        return this->polynomial_cache_.evaluate(piece, alpha, d_ord, this->p, this->durations_(piece));
     }
 
     inline Eigen::Matrix<double, Dim, 1> getDerivative(
@@ -1210,7 +1354,7 @@ public:
 
     inline double getEnergy() const
     {
-        return getEnergyForKnots(knots);
+        return this->getEnergyCached();
     }
 
     inline void getEnergyPartialGradByCoeffs(double &cost,
@@ -1674,7 +1818,7 @@ public:
                                  Eigen::MatrixXd &gradByPoints,
                                  Eigen::VectorXd &gradByTimes) const
     {
-        getEnergyAndLocalADGrad(cost, gradByPoints, gradByTimes);
+        this->getEnergyAndEndpointGrad(cost, gradByPoints, gradByTimes);
     }
 
     inline void getEnergyAndFiniteDiffGradFull(double &cost,
@@ -1690,10 +1834,7 @@ public:
                                            Eigen::MatrixXd &gradByPoints,
                                            double &gradByTotalDuration) const
     {
-        Eigen::MatrixXd gdC;
-        getEnergyPartialGradByCoeffs(cost, gdC);
-        propagateEnergyGradFixedRatioFiniteDiff(gdC, gradByPoints,
-                                                gradByTotalDuration);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 
     inline void getEnergyAndTotalDurationGrad(double &cost,
@@ -1707,7 +1848,7 @@ public:
                                             Eigen::MatrixXd &gradByPoints,
                                             double &gradByTotalDuration) const
     {
-        getEnergyAndFixedRatioGrad(cost, gradByPoints, gradByTotalDuration);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 };
 
@@ -1764,7 +1905,9 @@ private:
     {
         for (int j = 0; j <= P; ++j)
         {
-            A_out(row, first_col + j) = ders(derivative, j);
+            const int col = first_col + j;
+            if (std::abs(row - col) <= S - 1)
+                A_out(row, col) = ders(derivative, j);
         }
     }
 
@@ -2065,7 +2208,7 @@ private:
                                        const Eigen::VectorXd &u_vec,
                                        BandedSystem &A_out) const
     {
-        A_out.create(this->N_c, P, P);
+        A_out.create(this->N_c, S - 1, S - 1);
         int row = 0;
         Eigen::Matrix<double, P + 1, P + 1> ders;
 
@@ -2181,86 +2324,6 @@ private:
     // Fused local-jet pass for the direct energy terms.  It accumulates the
     // energy, control-point gradient, and all direct duration derivatives in
     // one traversal of the physical spans.
-    inline void getEnergyPartialGradLocalADFused(
-        double &cost,
-        Eigen::MatrixXd &gdC,
-        Eigen::VectorXd &gdT_direct) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        cost = 0.0;
-        gdC.setZero(this->N_c, Dim);
-        gdT_direct.setZero(M);
-
-        std::array<std::array<LocalTimingJet, P + 1>, P + 1> ders{};
-        for (int physical_span = 0; physical_span < M; ++physical_span)
-        {
-            const int first_duration = std::max(0, physical_span - P + 1);
-            const int last_duration =
-                std::min(M - 1, physical_span + P - 1);
-            const int duration_count = last_duration - first_duration + 1;
-            const FixedLocalTimingKnotView local_knots{
-                this->knots, first_duration, duration_count};
-            const int span = P + physical_span;
-            const LocalTimingJet t_start = local_knots(span);
-            const LocalTimingJet t_end = local_knots(span + 1);
-            const LocalTimingJet length = t_end - t_start;
-            if (ad::primal(length) < 1.0e-12)
-            {
-                continue;
-            }
-
-            const LocalTimingJet midpoint = (t_end + t_start) * 0.5;
-            LocalTimingJet span_energy;
-            for (int q = 0; q < Gauss::Num; ++q)
-            {
-                const LocalTimingJet t =
-                    midpoint + length * (0.5 * Gauss::nodes[q]);
-                const LocalTimingJet weight =
-                    length * (0.5 * Gauss::weights[q]);
-                basis::dersBasisFunsFixed<LocalTimingJet, P>(
-                    S, span, t, local_knots, ders);
-
-                std::array<LocalTimingJet, Dim> derivative{};
-                for (int j = 0; j <= P; ++j)
-                {
-                    const int control_index = span - P + j;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivative[dimension] +=
-                            ders[S][j] *
-                            this->control_points(control_index, dimension);
-                    }
-                }
-
-                LocalTimingJet squared_norm;
-                for (const LocalTimingJet &component : derivative)
-                {
-                    squared_norm += component * component;
-                }
-                span_energy += weight * squared_norm;
-
-                for (int j = 0; j <= P; ++j)
-                {
-                    const int control_index = span - P + j;
-                    const double coefficient =
-                        2.0 * ad::primal(weight) *
-                        ad::primal(ders[S][j]);
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        gdC(control_index, dimension) +=
-                            coefficient * ad::primal(derivative[dimension]);
-                    }
-                }
-            }
-
-            cost += ad::primal(span_energy);
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gdT_direct(first_duration + lane) +=
-                    span_energy.derivative[lane];
-            }
-        }
-    }
 
     static inline double factorialFixed(const int value)
     {
@@ -2270,65 +2333,6 @@ private:
             result *= static_cast<double>(i);
         }
         return result;
-    }
-
-    inline double getEnergyExact() const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        double cost = 0.0;
-        Eigen::Matrix<double, P + 1, P + 1> ders;
-
-        for (int physical_span = 0; physical_span < M; ++physical_span)
-        {
-            const int span = P + physical_span;
-            const double t_start = this->knots(span);
-            const double length = this->knots(span + 1) - t_start;
-            if (length < 1.0e-12)
-            {
-                continue;
-            }
-
-            dersBasisFunsFixed(P, span, t_start, this->knots, ders);
-            std::array<std::array<double, Dim>, S> derivatives{};
-            for (int a = 0; a < S; ++a)
-            {
-                for (int j = 0; j <= P; ++j)
-                {
-                    const int control_index = span - P + j;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivatives[a][dimension] +=
-                            ders(S + a, j) *
-                            this->control_points(control_index, dimension);
-                    }
-                }
-            }
-
-            std::array<double, P + 1> length_powers{};
-            length_powers[0] = 1.0;
-            for (int exponent = 1; exponent <= P; ++exponent)
-            {
-                length_powers[exponent] =
-                    length_powers[exponent - 1] * length;
-            }
-            for (int a = 0; a < S; ++a)
-            {
-                for (int b = 0; b < S; ++b)
-                {
-                    const int exponent = a + b + 1;
-                    const double gram_weight =
-                        length_powers[exponent] /
-                        (factorialFixed(a) * factorialFixed(b) *
-                         static_cast<double>(exponent));
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        cost += gram_weight * derivatives[a][dimension] *
-                                derivatives[b][dimension];
-                    }
-                }
-            }
-        }
-        return cost;
     }
 
     // Exact span-energy kernel.  On span r, p^(S)(t_r + tau) is a polynomial
@@ -2341,216 +2345,10 @@ private:
     // endpoint replaces the S Gauss-point recurrences previously used for a
     // span.  LocalTimingJet preserves the exact local time derivative while
     // the double-valued Gram form supplies the control-point gradient.
-    inline void getEnergyPartialGradLocalADExact(
-        double &cost,
-        Eigen::MatrixXd &gdC,
-        Eigen::VectorXd &gdT_direct) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        cost = 0.0;
-        gdC.setZero(this->N_c, Dim);
-        gdT_direct.setZero(M);
-
-        std::array<std::array<LocalTimingJet, P + 1>, P + 1> ders{};
-        for (int physical_span = 0; physical_span < M; ++physical_span)
-        {
-            const int first_duration = std::max(0, physical_span - P + 1);
-            const int last_duration =
-                std::min(M - 1, physical_span + P - 1);
-            const int duration_count = last_duration - first_duration + 1;
-            const FixedLocalTimingKnotView local_knots{
-                this->knots, first_duration, duration_count};
-            const int span = P + physical_span;
-            const LocalTimingJet t_start = local_knots(span);
-            const LocalTimingJet t_end = local_knots(span + 1);
-            const LocalTimingJet length = t_end - t_start;
-            if (ad::primal(length) < 1.0e-12)
-            {
-                continue;
-            }
-
-            basis::dersBasisFunsFixed<LocalTimingJet, P>(
-                P, span, t_start, local_knots, ders);
-
-            std::array<std::array<LocalTimingJet, Dim>, S> derivatives{};
-            for (int a = 0; a < S; ++a)
-            {
-                for (int j = 0; j <= P; ++j)
-                {
-                    const int control_index = span - P + j;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivatives[a][dimension] +=
-                            ders[S + a][j] *
-                            this->control_points(control_index, dimension);
-                    }
-                }
-            }
-
-            std::array<LocalTimingJet, P + 1> length_powers{};
-            length_powers[0] = LocalTimingJet(1.0);
-            for (int exponent = 1; exponent <= P; ++exponent)
-            {
-                length_powers[exponent] =
-                    length_powers[exponent - 1] * length;
-            }
-
-            LocalTimingJet span_energy;
-            std::array<std::array<double, Dim>, S> polynomial_gradient{};
-            for (int a = 0; a < S; ++a)
-            {
-                for (int b = 0; b < S; ++b)
-                {
-                    const int exponent = a + b + 1;
-                    const double gram_weight =
-                        1.0 / (factorialFixed(a) * factorialFixed(b) *
-                               static_cast<double>(exponent));
-                    LocalTimingJet dot_product;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        dot_product += derivatives[a][dimension] *
-                                       derivatives[b][dimension];
-                        polynomial_gradient[a][dimension] +=
-                            2.0 * gram_weight *
-                            ad::primal(length_powers[exponent]) *
-                            ad::primal(derivatives[b][dimension]);
-                    }
-                    span_energy += gram_weight * length_powers[exponent] *
-                                   dot_product;
-                }
-            }
-
-            for (int j = 0; j <= P; ++j)
-            {
-                const int control_index = span - P + j;
-                for (int a = 0; a < S; ++a)
-                {
-                    const double basis_derivative =
-                        ad::primal(ders[S + a][j]);
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        gdC(control_index, dimension) +=
-                            basis_derivative * polynomial_gradient[a][dimension];
-                    }
-                }
-            }
-
-            cost += ad::primal(span_energy);
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gdT_direct(first_duration + lane) +=
-                    span_energy.derivative[lane];
-            }
-        }
-    }
 
     // Reverse-mode implementation of the exact Gram kernel.  Each span has a
     // scalar energy output but up to 2P-1 local duration inputs; reverse mode
     // therefore computes all timing sensitivities in one backward sweep.
-    inline void getEnergyPartialGradLocalADReverse(
-        double &cost,
-        Eigen::MatrixXd &gdC,
-        Eigen::VectorXd &gdT_direct) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        cost = 0.0;
-        gdC.setZero(this->N_c, Dim);
-        gdT_direct.setZero(M);
-
-        ad::ReverseTape tape(4096);
-        std::array<std::array<ad::Reverse, P + 1>, P + 1> ders{};
-        for (int physical_span = 0; physical_span < M; ++physical_span)
-        {
-            tape.reset();
-            const int first_duration = std::max(0, physical_span - P + 1);
-            const int last_duration =
-                std::min(M - 1, physical_span + P - 1);
-            const int duration_count = last_duration - first_duration + 1;
-            const int span = P + physical_span;
-            const FixedLocalReverseKnotView local_knots{
-                tape, this->knots, span - P + 1, first_duration, duration_count};
-            const ad::Reverse t_start = local_knots(span);
-            const ad::Reverse t_end = local_knots(span + 1);
-            const ad::Reverse length = t_end - t_start;
-            if (ad::primal(length) < 1.0e-12)
-            {
-                continue;
-            }
-
-            basis::dersBasisFunsFixed<ad::Reverse, P>(
-                P, span, t_start, local_knots, ders);
-
-            std::array<std::array<ad::Reverse, Dim>, S> derivatives{};
-            for (int a = 0; a < S; ++a)
-            {
-                for (int j = 0; j <= P; ++j)
-                {
-                    const int control_index = span - P + j;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivatives[a][dimension] +=
-                            ders[S + a][j] *
-                            this->control_points(control_index, dimension);
-                    }
-                }
-            }
-
-            std::array<ad::Reverse, P + 1> length_powers{};
-            length_powers[0] = ad::Reverse(1.0);
-            for (int exponent = 1; exponent <= P; ++exponent)
-            {
-                length_powers[exponent] =
-                    length_powers[exponent - 1] * length;
-            }
-
-            ad::Reverse span_energy;
-            std::array<std::array<double, Dim>, S> polynomial_gradient{};
-            for (int a = 0; a < S; ++a)
-            {
-                for (int b = 0; b < S; ++b)
-                {
-                    const int exponent = a + b + 1;
-                    const double gram_weight =
-                        1.0 / (factorialFixed(a) * factorialFixed(b) *
-                               static_cast<double>(exponent));
-                    ad::Reverse dot_product;
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        dot_product += derivatives[a][dimension] *
-                                       derivatives[b][dimension];
-                        polynomial_gradient[a][dimension] +=
-                            2.0 * gram_weight *
-                            ad::primal(length_powers[exponent]) *
-                            ad::primal(derivatives[b][dimension]);
-                    }
-                    span_energy += gram_weight * length_powers[exponent] *
-                                   dot_product;
-                }
-            }
-
-            for (int j = 0; j <= P; ++j)
-            {
-                const int control_index = span - P + j;
-                for (int a = 0; a < S; ++a)
-                {
-                    const double basis_derivative =
-                        ad::primal(ders[S + a][j]);
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        gdC(control_index, dimension) +=
-                            basis_derivative * polynomial_gradient[a][dimension];
-                    }
-                }
-            }
-
-            cost += ad::primal(span_energy);
-            tape.backward(span_energy);
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gdT_direct(first_duration + lane) += local_knots.gradient(lane);
-            }
-        }
-    }
 
     // Derivative-control formulation of the exact energy.  Repeatedly
     // differentiating a degree P B-spline curve yields a degree S-1 curve:
@@ -2566,160 +2364,6 @@ private:
     // Forward local-jet reference implementation.  It remains available for
     // cross-checking the scalar reverse path below, but is not used by the
     // production API.
-    inline void getEnergyPartialGradDerivativeControlLocalJet(
-        double &cost,
-        Eigen::MatrixXd &gdC,
-        Eigen::VectorXd &gdT_direct) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        cost = 0.0;
-        gdC.setZero(this->N_c, Dim);
-        gdT_direct.setZero(M);
-
-        std::array<std::array<LocalTimingJet, S>, S> low_degree_basis{};
-        for (int physical_span = 0; physical_span < M; ++physical_span)
-        {
-            const int first_duration = std::max(0, physical_span - P + 1);
-            const int last_duration =
-                std::min(M - 1, physical_span + P - 1);
-            const int duration_count = last_duration - first_duration + 1;
-            const int span = P + physical_span;
-            const int first_control = span - P;
-            const FixedLocalTimingKnotView local_knots{
-                this->knots, first_duration, duration_count};
-            const LocalTimingJet t_start = local_knots(span);
-            const LocalTimingJet t_end = local_knots(span + 1);
-            const LocalTimingJet length = t_end - t_start;
-            if (ad::primal(length) < 1.0e-12)
-            {
-                continue;
-            }
-
-            std::array<std::array<LocalTimingJet, Dim>, P + 1>
-                derivative_controls{};
-            for (int local_index = 0; local_index <= P; ++local_index)
-            {
-                for (int dimension = 0; dimension < Dim; ++dimension)
-                {
-                    derivative_controls[local_index][dimension] =
-                        LocalTimingJet(
-                            this->control_points(first_control + local_index,
-                                                 dimension));
-                }
-            }
-
-            std::array<std::array<double, P + 1>, S> difference_scales{};
-            for (int derivative = 1; derivative <= S; ++derivative)
-            {
-                const int output_count = P + 1 - derivative;
-                for (int local_index = 0;
-                     local_index < output_count;
-                     ++local_index)
-                {
-                    const LocalTimingJet denominator =
-                        local_knots(first_control + local_index + P + 1) -
-                        local_knots(first_control + local_index + derivative);
-                    const LocalTimingJet scale =
-                        static_cast<double>(P - derivative + 1) / denominator;
-                    difference_scales[derivative - 1][local_index] =
-                        ad::primal(scale);
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivative_controls[local_index][dimension] =
-                            scale *
-                            (derivative_controls[local_index + 1][dimension] -
-                             derivative_controls[local_index][dimension]);
-                    }
-                }
-            }
-
-            const auto derivative_knots = [&](const int knot_index)
-            {
-                return local_knots(knot_index + S);
-            };
-            const int derivative_span = span - S;
-            LocalTimingJet span_energy;
-            std::array<std::array<double, Dim>, P + 1> derivative_gradient{};
-            for (int q = 0; q < Gauss::Num; ++q)
-            {
-                const LocalTimingJet t =
-                    (t_end + t_start) * 0.5 +
-                    length * (0.5 * Gauss::nodes[q]);
-                const LocalTimingJet weight =
-                    length * (0.5 * Gauss::weights[q]);
-                basis::dersBasisFunsFixed<LocalTimingJet, S - 1>(
-                    0, derivative_span, t, derivative_knots, low_degree_basis);
-
-                std::array<LocalTimingJet, Dim> value{};
-                for (int j = 0; j < S; ++j)
-                {
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        value[dimension] += low_degree_basis[0][j] *
-                                            derivative_controls[j][dimension];
-                    }
-                }
-                LocalTimingJet squared_norm;
-                for (const LocalTimingJet &component : value)
-                {
-                    squared_norm += component * component;
-                }
-                span_energy += weight * squared_norm;
-
-                for (int j = 0; j < S; ++j)
-                {
-                    const double coefficient =
-                        2.0 * ad::primal(weight) *
-                        ad::primal(low_degree_basis[0][j]);
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        derivative_gradient[j][dimension] +=
-                            coefficient * ad::primal(value[dimension]);
-                    }
-                }
-            }
-
-            // H^T application: propagate the gradient of D^(S) back to the
-            // original P+1 control points through the divided differences.
-            for (int derivative = S; derivative >= 1; --derivative)
-            {
-                std::array<std::array<double, Dim>, P + 1> previous_gradient{};
-                const int output_count = P + 1 - derivative;
-                for (int local_index = 0;
-                     local_index < output_count;
-                     ++local_index)
-                {
-                    const double scale =
-                        difference_scales[derivative - 1][local_index];
-                    for (int dimension = 0; dimension < Dim; ++dimension)
-                    {
-                        const double gradient =
-                            derivative_gradient[local_index][dimension];
-                        previous_gradient[local_index][dimension] -=
-                            scale * gradient;
-                        previous_gradient[local_index + 1][dimension] +=
-                            scale * gradient;
-                    }
-                }
-                derivative_gradient = previous_gradient;
-            }
-            for (int local_index = 0; local_index <= P; ++local_index)
-            {
-                for (int dimension = 0; dimension < Dim; ++dimension)
-                {
-                    gdC(first_control + local_index, dimension) +=
-                        derivative_gradient[local_index][dimension];
-                }
-            }
-
-            cost += ad::primal(span_energy);
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gdT_direct(first_duration + lane) +=
-                    span_energy.derivative[lane];
-            }
-        }
-    }
 
     // Reverse Algorithm A2.2 for a zero-order basis row.  The caller supplies
     // the adjoints of its Degree+1 basis values; this routine returns the
@@ -3091,121 +2735,10 @@ private:
     // The construction correction has the same compact timing support as the
     // energy.  Evaluate each constraint row once and scatter its local jet
     // instead of repeating the same row for every affected duration.
-    inline void propagateEnergyGradLocalADFused(
-        const Eigen::MatrixXd &gdC,
-        const Eigen::VectorXd &gdT_direct,
-        Eigen::MatrixXd &gradByPoints,
-        Eigen::VectorXd &gradByTimes) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        gradByPoints.resize(std::max(0, M - 1), Dim);
-        gradByTimes = gdT_direct;
-
-        Eigen::MatrixXd adjoint = gdC;
-        this->A.solveAdj(adjoint);
-        for (int i = 0; i < M - 1; ++i)
-        {
-            gradByPoints.row(i) = adjoint.row(S + i);
-        }
-
-        std::array<std::array<LocalTimingJet, P + 1>, P + 1> ders{};
-        for (int row = 0; row < this->N_c; ++row)
-        {
-            const FixedConstraintRowInfo info = constraintRowInfoFixed(row);
-            const int first_knot =
-                std::min(info.eval_knot, info.span - P + 1);
-            const int last_knot =
-                std::max(info.eval_knot, info.span + P);
-            const timing::IndexRange duration_range =
-                affectedDurationRangeForKnotWindowFixed(first_knot, last_knot);
-            if (duration_range.empty())
-            {
-                continue;
-            }
-            const int duration_count =
-                duration_range.last - duration_range.first + 1;
-            const FixedLocalTimingKnotView local_knots{
-                this->knots, duration_range.first, duration_count};
-            basis::dersBasisFunsFixed<LocalTimingJet, P>(
-                info.derivative, info.span, local_knots(info.eval_knot),
-                local_knots, ders);
-
-            LocalTimingJet projected_row;
-            for (int j = 0; j <= P; ++j)
-            {
-                projected_row += ders[info.derivative][j] *
-                                 adjoint.row(row).dot(
-                                     this->control_points.row(info.first_col + j));
-            }
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gradByTimes(duration_range.first + lane) -=
-                    projected_row.derivative[lane];
-            }
-        }
-    }
 
     // Reverse-mode construction correction.  This is the exact local
     // derivative of lambda^T A(T) C, evaluated once per row instead of once
     // per duration direction.
-    inline void propagateEnergyGradLocalADReverse(
-        const Eigen::MatrixXd &gdC,
-        const Eigen::VectorXd &gdT_direct,
-        Eigen::MatrixXd &gradByPoints,
-        Eigen::VectorXd &gradByTimes) const
-    {
-        const int M = static_cast<int>(this->durations_.size());
-        gradByPoints.resize(std::max(0, M - 1), Dim);
-        gradByTimes = gdT_direct;
-
-        Eigen::MatrixXd adjoint = gdC;
-        this->A.solveAdj(adjoint);
-        for (int i = 0; i < M - 1; ++i)
-        {
-            gradByPoints.row(i) = adjoint.row(S + i);
-        }
-
-        ad::ReverseTape tape(4096);
-        std::array<std::array<ad::Reverse, P + 1>, P + 1> ders{};
-        for (int row = 0; row < this->N_c; ++row)
-        {
-            const FixedConstraintRowInfo info = constraintRowInfoFixed(row);
-            const int first_knot =
-                std::min(info.eval_knot, info.span - P + 1);
-            const int last_knot =
-                std::max(info.eval_knot, info.span + P);
-            const timing::IndexRange duration_range =
-                affectedDurationRangeForKnotWindowFixed(first_knot, last_knot);
-            if (duration_range.empty())
-            {
-                continue;
-            }
-
-            tape.reset();
-            const int duration_count =
-                duration_range.last - duration_range.first + 1;
-            const FixedLocalReverseKnotView local_knots{
-                tape, this->knots, first_knot, duration_range.first,
-                duration_count};
-            basis::dersBasisFunsFixed<ad::Reverse, P>(
-                info.derivative, info.span, local_knots(info.eval_knot),
-                local_knots, ders);
-
-            ad::Reverse projected_row;
-            for (int j = 0; j <= P; ++j)
-            {
-                projected_row += ders[info.derivative][j] *
-                                 adjoint.row(row).dot(
-                                     this->control_points.row(info.first_col + j));
-            }
-            tape.backward(projected_row);
-            for (int lane = 0; lane < duration_count; ++lane)
-            {
-                gradByTimes(duration_range.first + lane) -=
-                    local_knots.gradient(lane);
-            }
-        }
-    }
 
     // Hybrid analytic propagation: interior interpolation rows use the
     // scalar basis reverse above; the O(S) endpoint derivative rows retain
@@ -3288,6 +2821,7 @@ public:
         const int M = static_cast<int>(T.size());
         this->N_c = this->getCtrlPtNum(M);
         this->durations_ = T;
+        this->polynomial_cache_.invalidate();
         P_full.resize(this->N_c, Dim);
         this->knots = this->generateKnots(T, this->N_c);
         this->knotJacobian.resize(0, 0);
@@ -3310,7 +2844,7 @@ public:
         }
 
         const Eigen::Matrix<double, Eigen::Dynamic, Dim> rhs = b;
-        this->A.factorizeLU();
+        this->A.factorizeClamped(S);
         this->A.solve(b);
         this->last_linear_solve_relative_residual_ =
             this->A.relativeResidualInfinityNorm(b, rhs);
@@ -3355,31 +2889,14 @@ public:
     inline Eigen::Matrix<double, Dim, 1> evaluate(double t,
                                                   const int d_ord = 0) const
     {
-        if (d_ord > P)
-        {
-            return Eigen::Matrix<double, Dim, 1>::Zero();
-        }
-        if (t <= 0.0)
-        {
-            t = 0.0;
-        }
-        const double total_duration = this->getTotalDuration();
-        if (t >= total_duration)
-        {
-            t = std::max(0.0, total_duration - 1.0e-12);
-        }
-
-        const int span = findSpanFixed(t, this->N_c, this->knots);
-        Eigen::Matrix<double, P + 1, P + 1> ders;
-        dersBasisFunsFixed(d_ord, span, t, this->knots, ders);
-        Eigen::Matrix<double, Dim, 1> res =
-            Eigen::Matrix<double, Dim, 1>::Zero();
-        for (int j = 0; j <= P; ++j)
-        {
-            res += ders(d_ord, j) *
-                   this->control_points.row(span - P + j).transpose();
-        }
-        return res;
+        if (d_ord < 0 || !std::isfinite(t))
+            throw std::invalid_argument("NUBS::evaluate: invalid time or derivative");
+        this->prepareEvaluationCache();
+        t = std::clamp(t, 0.0, this->getTotalDuration());
+        const int piece = this->findSpan(t, this->N_c, this->knots) - this->p;
+        const double alpha = std::clamp((t - this->knots(this->p + piece)) /
+                                       this->durations_(piece), 0.0, 1.0);
+        return this->polynomial_cache_.evaluate(piece, alpha, d_ord, this->p, this->durations_(piece));
     }
 
     inline Eigen::Matrix<double, Dim, 1> getDerivative(
@@ -3504,7 +3021,7 @@ public:
 
     inline double getEnergy() const
     {
-        return getEnergyExact();
+        return this->getEnergyCached();
     }
 
     inline void getEnergyPartialGradByCoeffs(double &cost,
@@ -3931,9 +3448,8 @@ public:
         propagateGradAnalytic(gdC, gdT_direct, gradByPoints, gradByTimes);
     }
 
-    // Fixed-order production API. It uses the exact derivative-control energy
-    // kernel with local time sensitivities, hiding the generic parent
-    // implementation whose scalar Dual loop revisits a span per duration.
+    // Independent derivative-control reference path. Production energy gradients
+    // use endpoint identities; retain this path for cross-validation.
     inline void getEnergyPartialGradByTimesLocalAD(
         Eigen::VectorXd &gdT_direct) const
     {
@@ -3965,7 +3481,7 @@ public:
                                  Eigen::MatrixXd &gradByPoints,
                                  Eigen::VectorXd &gradByTimes) const
     {
-        getEnergyAndLocalADGrad(cost, gradByPoints, gradByTimes);
+        this->getEnergyAndEndpointGrad(cost, gradByPoints, gradByTimes);
     }
 
     inline void getEnergyAndFiniteDiffGrad(double &cost,
@@ -3992,10 +3508,7 @@ public:
                                            Eigen::MatrixXd &gradByPoints,
                                            double &gradByTotalDuration) const
     {
-        Eigen::MatrixXd gdC;
-        getEnergyPartialGradByCoeffs(cost, gdC);
-        propagateEnergyGradFixedRatioFiniteDiff(gdC, gradByPoints,
-                                                gradByTotalDuration);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 
     inline void getEnergyAndTotalDurationGrad(double &cost,
@@ -4009,7 +3522,7 @@ public:
                                             Eigen::MatrixXd &gradByPoints,
                                             double &gradByTotalDuration) const
     {
-        getEnergyAndFixedRatioGrad(cost, gradByPoints, gradByTotalDuration);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 };
 
@@ -4024,9 +3537,6 @@ private:
     static constexpr int P = 2 * S - 1;
 
     mutable bool fullSystemFactorized_ = false;
-    mutable Eigen::Matrix<double, Eigen::Dynamic, Dim> uniformInnerPoints_;
-    mutable Eigen::Matrix<double, Dim, S> uniformHeadState_;
-    mutable Eigen::Matrix<double, Dim, S> uniformTailState_;
     mutable bool uniformProblemCached_ = false;
     mutable std::vector<Eigen::Matrix<double, P + 1, Dim>> uniformPolyCoeffs_;
     mutable bool uniformPolyCacheValid_ = false;
@@ -4039,7 +3549,7 @@ private:
 
     inline const BandedSystem &reducedMatrixForPieceNum(const int M) const
     {
-        static std::map<int, BandedSystem> cache;
+        static thread_local std::map<int, BandedSystem> cache;
         const auto iter = cache.find(M);
         if (iter != cache.end())
         {
@@ -4048,7 +3558,7 @@ private:
 
         const int n = M - 1;
         BandedSystem reducedA;
-        reducedA.create(n, S - 1, S);
+        reducedA.create(n, S - 1, S - 1);
         if (n > 0)
         {
             const int nc = this->getCtrlPtNum(M);
@@ -4065,7 +3575,7 @@ private:
                 for (int j = 0; j <= P; ++j)
                 {
                     const int gidx = span - P + j;
-                    if (gidx >= S && gidx < nc - S)
+                    if (gidx >= S && gidx < nc - S && std::abs(row - (gidx - S)) <= S - 1)
                     {
                         reducedA(row, gidx - S) = ders(0, j);
                     }
@@ -4080,7 +3590,7 @@ private:
 
     inline const BoundaryInverseCache &boundaryInverseForPieceNum(const int M) const
     {
-        static std::map<int, BoundaryInverseCache> cache;
+        static thread_local std::map<int, BoundaryInverseCache> cache;
         const auto iter = cache.find(M);
         if (iter != cache.end())
         {
@@ -4157,7 +3667,7 @@ private:
         auto *self = const_cast<UniformNUBSTrajectoryT *>(this);
         const int M = static_cast<int>(this->durations_.size());
         self->buildSystemMatrixA(M, this->knots, self->A);
-        self->A.factorizeLU();
+        self->A.factorizeClamped(S);
         fullSystemFactorized_ = true;
     }
 
@@ -4255,8 +3765,42 @@ public:
 
     UniformNUBSTrajectoryT() : Parent() {}
 
-    using Parent::generateFixedRatio;
-    using Parent::generateWithTotalDuration;
+    using PolynomialCoefficients = typename Parent::PolynomialCoefficients;
+
+    inline void generateWithTotalDuration(const Eigen::MatrixXd &points,
+        const Eigen::MatrixXd &head, const Eigen::MatrixXd &tail,
+        const Eigen::VectorXd &ratios, double total, Eigen::MatrixXd &controls)
+    {
+        generate(points, head, tail, Parent::durationsFromRatios(ratios, total), controls);
+    }
+
+    inline void generateFixedRatio(const Eigen::MatrixXd &points,
+        const Eigen::MatrixXd &head, const Eigen::MatrixXd &tail,
+        const Eigen::VectorXd &ratios, double total, Eigen::MatrixXd &controls)
+    {
+        generateWithTotalDuration(points, head, tail, ratios, total, controls);
+    }
+
+    inline void backward(const std::vector<PolynomialCoefficients> &partials,
+        const Eigen::VectorXd &direct, Eigen::MatrixXd &points, Eigen::VectorXd &times) const
+    {
+        ensureFullSystemFactorized();
+        Parent::backward(partials, direct, points, times);
+    }
+
+    inline void getEnergyAndAnalyticGrad(double &cost, Eigen::MatrixXd &points,
+                                         Eigen::VectorXd &times) const
+    {
+        ensureFullSystemFactorized();
+        Parent::getEnergyAndAnalyticGrad(cost, points, times);
+    }
+
+    inline void propagateGradAnalytic(const Eigen::MatrixXd &partials,
+        const Eigen::VectorXd &direct, Eigen::MatrixXd &points, Eigen::VectorXd &times) const
+    {
+        ensureFullSystemFactorized();
+        Parent::propagateGradAnalytic(partials, direct, points, times);
+    }
 
     inline double getReducedUniformSystemConditionNumber() const
     {
@@ -4292,6 +3836,7 @@ public:
 
         this->N_c = this->getCtrlPtNum(M);
         this->durations_ = T;
+        this->polynomial_cache_.invalidate();
         this->knots = this->generateKnots(T, this->N_c);
         this->knotJacobian.resize(0, 0);
         P_full.setZero(this->N_c, Dim);
@@ -4328,9 +3873,6 @@ public:
         this->control_points = P_full;
         fullSystemFactorized_ = false;
         uniformProblemCached_ = true;
-        uniformInnerPoints_ = P_inner;
-        uniformHeadState_ = headState.template leftCols<S>();
-        uniformTailState_ = tailState.template leftCols<S>();
         uniformPolyCacheValid_ = false;
     }
 
@@ -4366,6 +3908,9 @@ public:
     inline Eigen::Matrix<double, Dim, 1> evaluate(double t,
                                                   const int d_ord = 0) const
     {
+        if (!uniformProblemCached_) return Parent::evaluate(t, d_ord);
+        if (d_ord < 0 || !std::isfinite(t))
+            throw std::invalid_argument("NUBS::evaluate: invalid time or derivative");
         if (d_ord > P)
         {
             return Eigen::Matrix<double, Dim, 1>::Zero();
@@ -4426,6 +3971,7 @@ public:
                             Eigen::Matrix<double, Dim, 1> &vel,
                             Eigen::Matrix<double, Dim, 1> &acc) const
     {
+        if (!uniformProblemCached_) { Parent::evaluatePVA(t, pos, vel, acc); return; }
         if (!uniformPolyCacheValid_)
         {
             prepareEvaluationCache();
@@ -4443,6 +3989,7 @@ public:
                              Eigen::Matrix<double, Dim, 1> &acc,
                              Eigen::Matrix<double, Dim, 1> &jerk) const
     {
+        if (!uniformProblemCached_) { Parent::evaluatePVAJ(t, pos, vel, acc, jerk); return; }
         if (!uniformPolyCacheValid_)
         {
             prepareEvaluationCache();
@@ -4462,6 +4009,7 @@ public:
                               Eigen::Matrix<double, Dim, 1> &jerk,
                               Eigen::Matrix<double, Dim, 1> &snap) const
     {
+        if (!uniformProblemCached_) { Parent::evaluatePVAJS(t, pos, vel, acc, jerk, snap); return; }
         if (!uniformPolyCacheValid_)
         {
             prepareEvaluationCache();
@@ -4532,7 +4080,7 @@ public:
                                  Eigen::MatrixXd &gradByPoints,
                                  Eigen::VectorXd &gradByTimes) const
     {
-        getEnergyAndLocalADGrad(cost, gradByPoints, gradByTimes);
+        this->getEnergyAndEndpointGrad(cost, gradByPoints, gradByTimes);
     }
 
     inline void getEnergyAndFiniteDiffGradFull(double &cost,
@@ -4547,9 +4095,7 @@ public:
                                            Eigen::MatrixXd &gradByPoints,
                                            double &gradByTotalDuration) const
     {
-        ensureFullSystemFactorized();
-        Parent::getEnergyAndFixedRatioGrad(cost, gradByPoints,
-                                           gradByTotalDuration);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 
     inline void getEnergyAndTotalDurationGrad(double &cost,
@@ -4563,44 +4109,7 @@ public:
                                             Eigen::MatrixXd &gradByPoints,
                                             double &gradByTotalDuration) const
     {
-        if (!uniformProblemCached_)
-        {
-            ensureFullSystemFactorized();
-            Parent::getEnergyAndFixedRatioGrad(cost, gradByPoints,
-                                               gradByTotalDuration);
-            return;
-        }
-
-        Eigen::MatrixXd gdC;
-        this->getEnergyPartialGradByCoeffs(cost, gdC);
-        const int M = static_cast<int>(this->durations_.size());
-        const int n = M - 1;
-        gradByPoints.resize(n, Dim);
-        if (n > 0)
-        {
-            Eigen::MatrixXd adj = gdC.middleRows(S, n);
-            reducedMatrixForPieceNum(M).solveAdj(adj);
-            gradByPoints = adj;
-        }
-
-        double plus_delta = 0.0;
-        double minus_delta = 0.0;
-        this->finiteDiffDeltasForFixedRatioTotalDuration(plus_delta,
-                                                         minus_delta);
-
-        UniformNUBSTrajectoryT plusTraj;
-        UniformNUBSTrajectoryT minusTraj;
-        Eigen::MatrixXd tmp;
-        const double total_duration = this->getTotalDuration();
-        plusTraj.generateUniform(uniformInnerPoints_, uniformHeadState_,
-                                 uniformTailState_,
-                                 total_duration + plus_delta, tmp);
-        minusTraj.generateUniform(uniformInnerPoints_, uniformHeadState_,
-                                  uniformTailState_,
-                                  total_duration + minus_delta, tmp);
-        gradByTotalDuration =
-            (plusTraj.getEnergy() - minusTraj.getEnergy()) /
-            (plus_delta - minus_delta);
+        this->getEnergyAndRatioEndpointGrad(cost, gradByPoints, gradByTotalDuration);
     }
 };
 

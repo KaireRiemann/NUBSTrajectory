@@ -126,7 +126,7 @@ public:
             cVl = operator()(k, k);
             factorization_stats_.minimum_abs_pivot =
                 std::min(factorization_stats_.minimum_abs_pivot, std::abs(cVl));
-            if (std::abs(cVl) < 1.0e-14)
+            if (!std::isfinite(cVl) || std::abs(cVl) < 1.0e-14)
             {
                 ++factorization_stats_.near_zero_pivot_count;
                 throw std::runtime_error("BandedSystem::factorizeLU(): near-zero pivot.");
@@ -159,7 +159,7 @@ public:
             const double final_pivot = std::abs(operator()(N - 1, N - 1));
             factorization_stats_.minimum_abs_pivot =
                 std::min(factorization_stats_.minimum_abs_pivot, final_pivot);
-            if (final_pivot < 1.0e-14)
+            if (!std::isfinite(final_pivot) || final_pivot < 1.0e-14)
             {
                 ++factorization_stats_.near_zero_pivot_count;
                 throw std::runtime_error("BandedSystem::factorizeLU(): near-zero final pivot.");
@@ -232,11 +232,6 @@ public:
     inline double relativeResidualInfinityNorm(const EIGENMATX &x,
                                                const EIGENMATB &b) const
     {
-        if (unfactorized_data.empty() && N > 0)
-        {
-            throw std::runtime_error(
-                "BandedSystem::relativeResidualInfinityNorm(): factorizeLU() has not been called.");
-        }
         if (x.rows() != N || b.rows() != N || x.cols() != b.cols())
         {
             throw std::runtime_error(
@@ -254,8 +249,7 @@ public:
                 double ax = 0.0;
                 for (int j = j_start; j <= j_end; ++j)
                 {
-                    ax += unfactorized_data[(i - j + upperBw) * N + j] *
-                          x(j, column);
+                    ax += originalCoefficient(i, j) * x(j, column);
                 }
                 residual_norm = std::max(residual_norm,
                                          std::abs(ax - b(i, column)));

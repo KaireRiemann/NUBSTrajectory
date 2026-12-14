@@ -1,0 +1,13 @@
+s,mode,method,max_scaled_fd
+2,nonuniform_independent,derivative,1.34969e-08
+2,nonuniform_independent,fused_d,1.35012e-08
+2,equal_independent,derivative,7.25662e-08
+2,uniform_total,derivative,3.6082e-08
+3,nonuniform_independent,derivative,1.1624e-08
+3,nonuniform_independent,fused_d,1.17687e-08
+3,equal_independent,derivative,1.03858e-08
+3,uniform_total,derivative,1.10583e-08
+4,nonuniform_independent,derivative,1.63481e-08
+4,nonuniform_independent,fused_d,1.63209e-08
+4,equal_independent,derivative,8.67861e-09
+4,uniform_total,derivative,8.89724e-09

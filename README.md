@@ -1,8 +1,12 @@
 # NUBSTrajectory
 
-A lightweight C++ header-only implementation of **non-uniform B-spline (NUBS) trajectories** for minimum-control-effort trajectory generation.
+Header-only C++17 / Eigen implementation of non-uniform B-spline trajectories.
+NUBS means **non-uniform B-spline**, without rational weights.
 
-> **NUBS** means **Non-Uniform B-Spline**. It is not NURBS: no rational weights are used.
+For fixed positive segment durations, intermediate waypoint positions and clamped
+endpoint derivatives, this library constructs the same minimum-control-effort
+trajectory as MINCO. Outer optimization variables remain waypoints and durations;
+B-spline controls are internal variables.
 
 ## Research update · Block Thomas construction and time gradients
 
@@ -124,464 +128,242 @@ The maximum componentwise difference in duration gradients, scaled by
 $\max(1, |x|, |y|)$, was $4.65\times10^{-10}$ on these inputs. The timings
 exclude the outer optimizer and do not cover extreme duration ratios.
 
-## Public API features
+## Solver implementations
 
-- Construct non-uniform B-spline trajectories from boundary states, intermediate waypoints, and segment durations.
-- Support common minimum-control-effort system orders:
-  - `s = 2`: minimum acceleration
-  - `s = 3`: minimum jerk
-  - `s = 4`: minimum snap
-- Use degree:
+The [block Thomas implementation](research/velocity/block_thomas.hpp) uses the
+[compact trajectory backend](include/nubs/compact.hpp) with a different linear solver.
+See the [block factorization](research/velocity/BLOCK_THOMAS.md) and
+[benchmark protocol](research/velocity/FULL_LU.md) for the derivation and validation.
 
-$$
-p = 2s - 1
-$$
+| System order | Degree | Energy | Full controls per dimension | Factorized interior system |
+| --- | --- | --- | --- | --- |
+| `s=2` | 3 | squared acceleration | `M+3` | `M-1`, tridiagonal |
+| `s=3` | 5 | squared jerk | `M+5` | `M-1`, pentadiagonal |
+| `s=4` | 7 | squared snap | `M+7` | `M-1`, heptadiagonal |
 
-- Use control point count:
+Simple interior knots encode continuity through order `2s-2`, including the natural
+optimality conditions. Endpoint and waypoint equations form a banded interpolation
+system. Two triangular endpoint blocks are eliminated before factoring the interior
+system. The reduced interpolation matrix is generally **nonsymmetric**, not an
+energy Hessian. Its LU factors are reused for transpose solves.
 
-$$
-N_c = M + 2s - 1
-$$
+For 3D trajectories, the optional [CompactTrajectory](include/nubs/compact.hpp)
+backend combines this reduced solve with a two-pass interface velocity calculation.
+[PvaGrid](include/nubs/pva_grid.hpp) caches normalized position, velocity and
+acceleration bases for trapezoidal penalties. See the [usage example, numerical
+limits and matched MINCO timings](research/velocity/COMPACT.md). The existing
+trajectory types keep their original behavior.
 
-where `M` is the number of trajectory segments.
+[DirectTrajectory](include/nubs/direct.hpp) supports derivative-control sampling,
+span-local Taylor evaluation and optional shared endpoint quadrature. See the
+[derivation, API example and benchmarks](research/velocity/DIRECT.md) for the
+accuracy guard and the measured trade-offs on different time grids.
 
-- Evaluate position and derivatives.
-- Compute minimum-control-effort energy:
+## Build and validate
 
-$$
-E = \int_0^T \|p^{(s)}(t)\|^2 dt
-$$
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNUBS_STRICT_NUMERICS=ON
+cmake --build build --parallel 3
+ctest --test-dir build --output-on-failure
+./build/bin/test_usage_example
+```
 
-- Propagate energy gradients to intermediate points and segment times.
-- Propagate energy gradients to intermediate points and one fixed-ratio
-  total-duration variable, avoiding per-segment time gradients in optimization
-  loops that keep the time allocation ratios fixed.
-- Provide both runtime-order and fixed-order APIs.
-- Include focused tests against MINCO construction, energy, and gradient propagation.
-- Include repeatable construction and gradient-validation benchmarks, together
-  with scripts that render their results as SVG figures.
+Executables belong to their build directory (`build/bin`), so independent Release,
+sanitizer and baseline builds cannot overwrite each other's binaries.
 
-## Basic Form
+The consolidated test suite retains
+construction, MINCO equivalence, finite-difference and independent gradient checks.
+`test_reduced_backward` additionally checks reduced primal/transpose solves and a
+general sampled objective with nonzero endpoint derivatives and explicit absolute
+time dependence, including runtime-order and uniform-to-nonuniform transitions.
+`compare_complete_gradient --check` adds independent NUBS/MINCO finite differences
+for full sampled objectives, independent segment times and a shared uniform total
+time. There are now 12 registered CTest checks.
 
-The trajectory is represented as
+Options:
 
-$$
-p(t) = \sum_{i=0}^{N_c-1} N_{i,p}(t; u(T)) C_i,
-$$
+- `NUBS_STRICT_NUMERICS`: treat test compiler warnings as errors.
+- `NUBS_ENABLE_REFERENCE_FD`, `NUBS_ENABLE_DENSE_ANALYTIC`: enable the combined
+  reference-oracle test. Reference API implementations remain available in headers.
+- `NUBS_ENABLE_BENCHMARKS`: build benchmarks and figure-data exporters.
 
-where $N_{i,p}$ is the B-spline basis function, $u(T)$ is the open-clamped non-uniform knot vector generated from segment durations, and $C_i$ are control points.
+For all validation tables and plots:
 
-The control points are recovered from a structured linear system:
+```sh
+bash scripts/run_validation.sh build 500
+```
 
-$$
-A(T) C = b(P).
-$$
-
-Here `A(T)` is assembled from the boundary and waypoint constraints, while `b(P)` contains the prescribed boundary states and intermediate waypoints. Since the B-spline basis has local support, this system is banded.
-
-## Full LU baseline and control count
-
-For a trajectory with `M` segments and system order `s`, the original full LU formulation solves for
-
-$$
-N_c = M + 2s - 1
-$$
-
-B-spline control points per dimension.
-
-In a MINCO-style piecewise polynomial construction, each segment has `2s` polynomial coefficients per dimension, so the forward linear system size is
-
-$$
-2Ms.
-$$
-
-Therefore, for the same `M` and `s`, the NUBS forward construction system is smaller:
-
-$$
-M + 2s - 1 \quad \text{vs.} \quad 2Ms.
-$$
-
-This is one practical reason to use the B-spline representation: the external trajectory still satisfies the same boundary and waypoint constraints, while the forward construction solves a lower-dimensional banded system.
-
-## Why It Is Equivalent to MINCO
-
-MINCO usually represents the trajectory with piecewise polynomial coefficients. This project represents the same minimum-control-effort trajectory with a non-uniform B-spline basis.
-
-For the same system order `s`, segment times, boundary states, and intermediate waypoint constraints, both formulations solve the same constrained minimum-control-effort problem. The difference is the internal basis:
-
-- MINCO uses piecewise polynomial coefficients.
-- NUBSTrajectory uses non-uniform B-spline control points.
-
-Because both bases span the same polynomial trajectory space under the same constraints, the resulting trajectory, energy, and propagated gradients are numerically equivalent. The tests compare NUBS against MINCO for construction, energy, coefficient-space energy gradients, waypoint gradients, and time gradients.
-
-The optimization variables remain the intermediate waypoints and segment
-durations; NUBS recovers B-spline control points internally from the structured
-system.
-
-![Optimization variables used by B-spline, MINCO, and NUBS](docs/images/optimization_variable_comparison.svg)
-
-## API
-
-Include:
+## Construct and evaluate
 
 ```cpp
 #include "NUBSTrajectory.hpp"
+
+nubs::QuinticNUBS<3> trajectory;
+Eigen::MatrixXd head = Eigen::MatrixXd::Zero(3, 3); // columns: p, v, a
+Eigen::MatrixXd tail = head;
+tail(0, 0) = 3.0;
+Eigen::MatrixXd waypoints(2, 3);
+waypoints << 1, 0.3, 0, 2, -0.2, 0;
+Eigen::VectorXd durations(3);
+durations << 0.8, 1.2, 1.0;
+Eigen::MatrixXd controls;
+trajectory.generate(waypoints, head, tail, durations, controls);
+
+auto position = trajectory.evaluate(0.4);
+auto velocity = trajectory.evaluate(0.4, 1);
+auto midpoint = trajectory.evaluatePiece(1, 0.5); // piece, normalized alpha
 ```
 
-Runtime-order API:
+Aliases: `CubicNUBS<Dim>`, `QuinticNUBS<Dim>`, `SepticNUBS<Dim>`.
+The runtime-order API is `nubs::NUBSTrajectory<Dim> trajectory(s)`.
+Input durations must be finite and greater than `1e-8`. Construction rejects
+cumulative knot times that are not representably increasing.
+
+`prepareEvaluationCache()` prepares normalized local polynomial coefficients and
+extraction maps. Repeated evaluation reuses them. New controls invalidate values;
+unchanged durations allow extraction maps to be reused. Preparation and generation
+require exclusive access to the trajectory object.
+
+## Energy gradients
 
 ```cpp
-nubs::NUBSTrajectory<3> traj(3); // Dim = 3, s = 3
+double energy;
+Eigen::MatrixXd grad_waypoints;
+Eigen::VectorXd grad_durations;
+trajectory.getEnergyAndGrad(energy, grad_waypoints, grad_durations);
 ```
 
-Fixed-order API:
+The production path integrates energy exactly with `s` Gauss points per span and
+uses endpoint jumps / the conserved Hamiltonian for the gradient. It does **not**
+differentiate moving bases or solve a separate adjoint for this energy term.
+The formulas apply with nonzero clamped endpoint derivatives.
+
+For minimum jerk:
+
+\[
+E_{T_i}=-\|x_i'''\|^2+2x_i''\cdot x_i''''-2x_i'\cdot x_i^{(5)},
+\qquad E_{q_i}=2(x_i^{(5)}-x_{i+1}^{(5)}).
+\]
+
+These identities apply to the exact minimum-control energy, not arbitrary
+penalties or a different sampled approximation to the energy.
+
+The former `getEnergyAndLocalADGrad`, dense analytic and finite-difference methods
+remain independent validation paths. They are not the production default.
+
+## General sampled objectives and backward propagation
+
+`normalizedCoefficients()[i]` contains ascending powers of the polynomial on
+`alpha in [0,1]`. Physical derivatives include `T_i^-r`. Fixed-order matrices have
+`2s` rows; runtime-order matrices use `MaxP+1` rows, with only `getP()+1` active.
+
+Accumulate all sample partials before calling `backward()` once:
 
 ```cpp
-nubs::CubicNUBS<3> cubic;     // NUBSTrajectoryT<3, 2>
-nubs::QuinticNUBS<3> quintic; // NUBSTrajectoryT<3, 3>
-nubs::SepticNUBS<3> septic;   // NUBSTrajectoryT<3, 4>
-```
-
-Uniform-time aliases:
-
-```cpp
-nubs::UniformCubicNUBS<3> uniform_cubic;
-nubs::UniformQuinticNUBS<3> uniform_quintic;
-nubs::UniformSepticNUBS<3> uniform_septic;
-
-// Short aliases for the dedicated uniform B-spline construction path.
-nubs::CubicUBS<3> cubic_ubs;
-nubs::QuinticUBS<3> quintic_ubs;
-nubs::SepticUBS<3> septic_ubs;
-```
-
-The fixed-order implementation uses compile-time Gauss rules, fixed-degree basis kernels, and fixed-degree matrix assembly. Its default timing-gradient path is **global adjoint + scalar reverse propagation**: it forms the derivative-control recurrence exactly, reverses its local divided differences and low-degree basis recurrence, and then applies the construction adjoint. Interior waypoint rows use the same scalar basis reverse; only the $O(s)$ endpoint derivative rows retain a small fixed-size jet. This avoids both a dense knot-by-duration Jacobian and carrying every local duration direction through every primitive basis operation. The runtime-order API retains scalar local AD, while dense analytic and finite-difference paths remain validation oracles. See [the gradient-performance note](docs/gradient_propagation_performance.md) for the measured trade-offs and remaining gap to MINCO.
-
-For the production gradient API, call:
-
-```cpp
+using Trajectory = nubs::QuinticNUBS<3>;
+using Coeff = Trajectory::PolynomialCoefficients;
+const int M = trajectory.getPieceNum();
+std::vector<Coeff> partials(M, Coeff::Zero());
+Eigen::VectorXd direct_times = Eigen::VectorXd::Zero(M);
 double cost = 0.0;
-Eigen::MatrixXd grad_points;
-Eigen::VectorXd grad_times;
-traj.getEnergyAndGrad(cost, grad_points, grad_times);
+const int samples = 16;
+for (int i = 0; i < M; ++i) {
+    const double h = trajectory.getDurations()(i);
+    for (int j = 0; j <= samples; ++j) {
+        const double alpha = double(j) / samples;
+        const double w = ((j == 0 || j == samples) ? 0.5 : 1.0) / samples;
+        const Eigen::Vector3d velocity = trajectory.evaluatePiece(i, alpha, 1);
+        cost += h * w * velocity.squaredNorm();
+        trajectory.addSampleGradient(i, alpha, 1, 2 * h * w * velocity,
+                                     partials, direct_times);
+        direct_times(i) += w * velocity.squaredNorm(); // integration measure
+    }
+}
+trajectory.backward(partials, direct_times, grad_waypoints, grad_durations);
 ```
 
-The propagated derivative is
+`addSampleGradient` handles physical derivative scaling at fixed normalized alpha.
+The caller adds integration-measure derivatives, independent time costs and any
+explicit absolute-time dependence. For a moving target at
+`t=sum(T.head(i))+alpha*T_i`, that last derivative includes all preceding durations.
 
-$$
-\frac{dE}{dT_k} =
-\left.\frac{\partial E}{\partial T_k}\right|_C
-- \lambda^\mathsf{T}\frac{\partial A}{\partial T_k}C,
-\qquad A^\mathsf{T}\lambda = \frac{\partial E}{\partial C}.
-$$
+`backward()` first maps coefficient partials to control partials using cached local
+extraction matrices, performs one reduced transpose solve, and reverses the local
+extraction once per piece. Boundary multiplier terms include time-dependent
+boundary controls. It does not materialize a global knot-by-duration Jacobian.
+A generic gradient can be added to the separate analytic energy gradient.
 
-For degree $p$, the direct-energy spans affected by $T_k$ are exactly
-$r \in [k-p+1, k+p-1] \cap [0,M-1]$. This locality bounds the work per
-duration by the fixed spline order rather than the trajectory length.
-
-For a smaller timing decision space, use the fixed-ratio total-duration path:
+## Fixed ratios and uniform times
 
 ```cpp
 Eigen::VectorXd ratios(3);
-ratios << 1.0, 1.2, 1.0; // ratios do not need to sum to one
-
-const double total_duration = 3.2;
-traj.generateWithTotalDuration(P_inner, headState, tailState,
-                               ratios, total_duration, control_points);
-
-double cost = 0.0;
-Eigen::MatrixXd grad_points;
-double grad_total_duration = 0.0;
-traj.getEnergyAndFixedRatioGrad(cost, grad_points, grad_total_duration);
+ratios << 1, 1.5, 1;
+trajectory.generateWithTotalDuration(waypoints, head, tail, ratios, 3.0, controls);
+double grad_total;
+trajectory.getEnergyAndFixedRatioGrad(energy, grad_waypoints, grad_total);
 ```
 
-This treats `T_i = total_duration * ratios_i / sum(ratios)` and returns a
-single scalar time gradient. Internally the gradient path perturbs only the
-total duration while preserving ratios, so it does not run the per-segment
-time-gradient loop.
+Ratios need not sum to one. The total-time gradient is the analytic contraction
+`grad_durations.dot(durations)/total_duration`; no finite differences are used.
+Fixed ratios restrict time-allocation freedom and are a different outer problem
+from independently optimizing every duration.
 
-For uniform segment times, use the semantic alias and helper:
+`UniformQuinticNUBS<Dim>` (and cubic/septic variants) additionally caches the
+constant uniform reduced factorization by segment count, per thread. Its generic
+backward/reference paths lazily prepare the physical clamped system when needed.
+Nonuniform calls on this specialization fall back to the general evaluator.
 
-```cpp
-nubs::UniformQuinticNUBS<3> uniform_traj;
-uniform_traj.generateUniform(P_inner, headState, tailState,
-                             total_duration, control_points);
+## Benchmarks and numerical scope
 
-double uniform_cost = 0.0;
-Eigen::MatrixXd uniform_grad_points;
-double uniform_grad_total_duration = 0.0;
-uniform_traj.getEnergyAndUniformTimeGrad(uniform_cost,
-                                         uniform_grad_points,
-                                         uniform_grad_total_duration);
+```sh
+./build/bin/bench_iteration 1000 > build/iteration.csv
+./build/bin/bench_nonuniform_construction 1000 build/construction.csv
+./build/bin/bench_gradient_propagation 1000 build/gradients.csv
+./build/bin/compare_complete_gradient --check
+taskset -c 0 ./build/bin/compare_complete_gradient 500 build/complete_gradient.csv
+python3 scripts/plot_complete_gradient.py build/complete_gradient.csv build/complete_gradient.svg
 ```
 
-`UniformNUBSTrajectoryT` uses a reduced uniform-time construction path. The
-first and last `S` control points are recovered directly from boundary states,
-and only the `M - 1` interior control points are solved from a constant
-factorized banded matrix cached by piece count.
+`bench_iteration` separates warm-cache energy gradients from complete
+`generate + energy + gradient` evaluations with changing durations. The same source
+can be compiled against the previous revision for matched comparisons. It includes
+first-use extraction-map preparation in each changing-duration iteration.
 
-## Usage Example
+The `direct` columns of the older gradient benchmark still measure the independent
+control-coordinate reference kernel; `full` now measures the endpoint-gradient
+production path. They are different paths, not additive stages.
 
-```cpp
-#include "NUBSTrajectory.hpp"
+`compare_complete_gradient` measures a general objective with moving-target tracking,
+velocity/acceleration penalties, a sphere obstacle penalty, exact control energy
+and duration cost. Both solvers use identical sampling code in their native
+polynomial coordinates, then their public backward methods. It separates prepared
+backward, objective plus backward, and changing-input generation plus objective
+plus backward. Uniform independent times and one shared total time are distinct
+cases. This executable is built even when optional benchmarks are disabled because
+its `--check` mode is a correctness test. This test uses the generic NUBS backward
+path, which was slower than MINCO in these measurements. The block Thomas
+results above use the separate experimental backend.
 
-#include <Eigen/Dense>
+See [optimization and validation notes](docs/gradient_propagation_performance.md).
+Historical CSV/SVG research artifacts remain under `docs/data` and `docs/images`;
+they do not automatically describe the optimized implementation.
 
-int main()
-{
-    constexpr int Dim = 3;
-    constexpr int S = 3; // minimum jerk, degree p = 5
+Very uneven durations can amplify roundoff. A small linear residual does not imply
+small physical trajectory or gradient error. B-spline local support alone does not
+certify collision avoidance. Tests retain MINCO, full-system LU, local reverse,
+dense analytic and finite-difference comparisons rather than treating one solver
+as an exact reference in every stress regime.
 
-    nubs::NUBSTrajectoryT<Dim, S> traj;
+## Layout and license
 
-    Eigen::MatrixXd headState(Dim, S);
-    Eigen::MatrixXd tailState(Dim, S);
+- `include/NUBSTrajectory.hpp`: public trajectories and reference APIs.
+- `include/nubs/clamped_system.hpp`: reduced construction and transpose solve.
+- `include/nubs/polynomial_cache.hpp`: local extraction, evaluation and reverse.
+- `include/nubs/{basis,dual,timing_stencil,banded_system}.hpp`: numerical primitives.
+- `include/gcopter`, `include/large_scale_traj_opt`: retained comparison implementations.
+- `src`: consolidated tests and benchmark/export entry points.
+- `scripts`: validation and figure rendering.
 
-    // columns: position, velocity, acceleration
-    headState.col(0) = Eigen::Vector3d(0.0, 0.0, 0.0);
-    headState.col(1) = Eigen::Vector3d(0.0, 0.0, 0.0);
-    headState.col(2) = Eigen::Vector3d(0.0, 0.0, 0.0);
-
-    tailState.col(0) = Eigen::Vector3d(5.0, 3.0, 1.0);
-    tailState.col(1) = Eigen::Vector3d(0.0, 0.0, 0.0);
-    tailState.col(2) = Eigen::Vector3d(0.0, 0.0, 0.0);
-
-    Eigen::MatrixXd P_inner(2, Dim);
-    P_inner.row(0) = Eigen::RowVector3d(1.5, 1.0, 0.5);
-    P_inner.row(1) = Eigen::RowVector3d(3.5, 2.5, 0.8);
-
-    Eigen::VectorXd T(3);
-    T << 1.0, 1.2, 1.0;
-
-    Eigen::MatrixXd control_points;
-    traj.generate(P_inner, headState, tailState, T, control_points);
-
-    const double t = 1.5;
-    Eigen::Vector3d pos = traj.evaluate(t, 0);
-    Eigen::Vector3d vel = traj.evaluate(t, 1);
-    Eigen::Vector3d acc = traj.evaluate(t, 2);
-    Eigen::Vector3d jerk = traj.evaluate(t, 3);
-    Eigen::Vector3d snap = traj.evaluate(t, 4);
-
-    // Direct aliases are also available.
-    pos = traj.getPos(t);
-    vel = traj.getVel(t);
-    acc = traj.getAcc(t);
-    jerk = traj.getJerk(t);
-    snap = traj.getSnap(t);
-    double energy = traj.getEnergy();
-
-    return 0;
-}
-```
-
-For the dedicated uniform-time path, the polynomial evaluation cache also
-supports batched derivative evaluation up to snap:
-
-```cpp
-Eigen::Vector3d p, v, a, j, snap;
-uniform_traj.evaluatePVAJS(t, p, v, a, j, snap);
-```
-
-## Tests
-
-Tests are split into separate executables under `src/`.
-
-Main groups:
-
-- Basic construction checks for `s = 2, 3, 4`
-- Minimal API usage smoke test
-- MINCO trajectory and energy comparisons
-- Uniform-time comparisons against the vendored
-  `include/large_scale_traj_opt/` implementation for minimum jerk and snap
-- MINCO energy-gradient propagation comparisons
-- Centered finite-difference gradient checks
-- Generic vs fixed-order equivalence checks
-- Local finite-difference vs full finite-difference checks
-- Scalar Dual arithmetic, scalar-generic basis, and exact timing-stencil tests
-- Local-AD gradients against dense analytic, full finite-difference, external
-  finite-difference, and MINCO reference gradients
-- Non-uniform timing-ratio robustness checks for $R=1,10,100,1000$, including
-  interpolation residuals and banded-solver pivot statistics
-- Small-duration robustness checks
-- A small benchmark for `Dim = 3`, `s = 3`
-
-Build and run:
-
-```bash
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build --output-on-failure
-```
-
-Configuration switches are `NUBS_ENABLE_REFERENCE_FD`,
-`NUBS_ENABLE_DENSE_ANALYTIC`, `NUBS_ENABLE_BENCHMARKS`,
-`NUBS_ENABLE_PLANNER_TESTS` (off in this standalone repository), and
-`NUBS_STRICT_NUMERICS`. The first two retain independent validation oracles;
-they are not required by `getEnergyAndGrad`.
-
-For the complete strict build, all validation tests, and fresh CSV outputs:
-
-```bash
-bash scripts/run_validation.sh build 20
-```
-
-The script writes `build/validation/nonuniform_construction.csv` and
-`build/validation/energy_gradient_validation.csv`, plus the strong-ratio
-robustness CSV and SVG figures under `build/validation/figures/`. The
-repetition count is an argument; increase it for publication figures rather
-than treating one noisy timing run as a performance result.
-
-The large-scale optimizer comparison can also be run directly:
-
-```bash
-./bin/test_large_scale_uniform_compare
-```
-
-It checks uniform NUBS against `JerkOpt` and `SnapOpt` for objective and
-sampled position/velocity/acceleration consistency, then prints construction
-and evaluation timings.
-
-### Earlier uniform construction benchmark
-
-This comparison uses the full LU and dedicated uniform solvers. The block Thomas experiment appears above.
-
-```bash
-./bin/bench_large_scale_construction 1000 build/uniform_construction_speed.csv
-python3 scripts/plot_uniform_construction_speed.py \
-    build/uniform_construction_speed.csv \
-    docs/images/uniform_construction_speed.svg
-```
-
-The plot compares uniform-time `NUBS` (the general non-uniform solver given
-uniform durations), `UBS` (the dedicated reduced uniform-time B-spline path),
-original `MINCO`, and the vendored `large_scale_traj_opt` implementation. The
-two centered panels show `s = 3` and `s = 4` separately.
-
-![Uniform-time construction speed](docs/images/uniform_construction_speed.svg)
-
-## Reproducible Validation and Figures
-
-The checked-in CSV files under `docs/data/` and SVG files under `docs/images/`
-are reproducible from the following commands. The figure-rendering scripts
-require Python 3 only; they use the standard library.
-
-```bash
-# Export NUBS-versus-MINCO trajectory and energy data, then render Figures 2--5.
-./bin/export_equivalence_figure_data docs/data
-python3 scripts/plot_paper_figures.py \
-    --data-dir docs/data --image-dir docs/images
-
-# Render the optimization-variable diagram.
-python3 scripts/plot_optimization_variable_comparison.py \
-    docs/images/optimization_variable_comparison.svg
-```
-
-The generated figures document the numerical equivalence with MINCO, compare
-the NUBS and piecewise-polynomial system dimensions, show the banded NUBS
-matrix structure, and illustrate the cached reduced matrix used by the
-uniform-time path.
-
-![NUBS and MINCO equivalence for a minimum-snap trajectory](docs/images/fig2_nubs_minco_equivalence.svg)
-
-The dimension plot below counts every B-spline control, including the endpoint controls eliminated by the block solver.
-
-![Full LU NUBS versus MINCO forward-system dimensions](docs/images/fig3_system_dimension_comparison.svg)
-
-The non-uniform construction benchmark compares NUBS and MINCO for
-`s = 3, 4` and `M = 2, 4, 8, 16, 32, 64` segments. Its first argument is the
-number of repetitions per row and its optional second argument is the CSV
-output path.
-
-```bash
-./bin/bench_nonuniform_construction 1000 \
-    build/nonuniform_construction_speed.csv
-python3 scripts/plot_nonuniform_construction_speed.py \
-    build/nonuniform_construction_speed.csv \
-    docs/images/nonuniform_construction_speed.svg
-```
-
-### Strongly Non-Uniform Duration Robustness
-
-The reviewer-facing robustness benchmark holds the total duration and piece
-count fixed, uses alternating short/long durations, and sweeps the
-maximum-to-minimum duration ratio (R\in\{1,10,100,1000\}). It covers the
-minimum-acceleration, minimum-jerk, and minimum-snap cases (`s = 2, 3, 4`).
-For every deterministic problem it compares NUBS with the vendored MINCO
-oracle and reports the maximum position and energy discrepancy, boundary and
-waypoint residuals, derivative discrepancies at waypoints, one-sided
-continuity jumps, full-system and reduced-uniform-system 2-norm condition
-numbers, smallest LU pivot, and relative solve residual.
-
-```bash
-./bin/bench_nonuniform_robustness 20 \
-    build/nonuniform_robustness.csv
-python3 scripts/plot_nonuniform_robustness.py \
-    build/nonuniform_robustness.csv build/nonuniform_robustness_figures
-```
-
-The error and conditioning plots use logarithmic vertical axes. The
-uniform-time reduced matrix is intentionally plotted as a horizontal series:
-for a fixed piece count it is independent of the non-uniform allocation ratio.
-
-### Full LU energy gradient timing
-
-The following benchmark uses identical preconstructed trajectories and shared
-waypoint/duration decision variables. It separates (1) native direct-gradient
-construction from (2) complete propagation to waypoint and duration gradients.
-The direct terms deliberately remain in each method's internal coordinates
-(B-spline controls for NUBS and polynomial coefficients for MINCO); the full
-propagated gradient is compared numerically in the common decision variables.
-For `NUBSTrajectoryT<s>`, the timed NUBS path uses an exact
-derivative-control formulation.  It differentiates the local
-divided-difference map and low-degree B-spline basis with scalar reverse
-passes, then applies the construction adjoint.  Interior interpolation rows
-of the construction system use the same scalar basis reverse; only the
-constant number of endpoint derivative rows retain the small LocalJet path.
-
-```bash
-./bin/bench_gradient_propagation 500 \
-    build/gradient_propagation_benchmark.csv
-python3 scripts/plot_gradient_propagation_speed.py \
-    build/gradient_propagation_benchmark.csv \
-    build/gradient_propagation_speed.svg
-```
-
-To plot the historical scalar Local-AD, fused Local-Jet, exact Local-Jet, and
-the final scalar-reverse NUBS kernels from separately retained benchmark CSV
-files, use:
-
-```bash
-python3 scripts/plot_gradient_kernel_comparison.py \
-    scalar_gradient.csv fused_gradient.csv exact_gradient.csv \
-    scalar_reverse_gradient.csv gradient_kernel_comparison.svg
-```
-
-For gradient validation, run the following benchmark. It reports the maximum,
-RMS, and relative errors of NUBS energy gradients against both centered finite
-differences and MINCO; its arguments follow the same `runs [csv-path]` form.
-
-```bash
-./bin/bench_energy_gradient_validation 100 \
-    build/energy_gradient_validation.csv
-```
-
-## Repository Layout
-
-- `include/NUBSTrajectory.hpp`: stable umbrella header and trajectory API
-- `include/nubs/`: independently testable banded solver, Dual scalar,
-  scalar-generic basis kernel, and exact timing-stencil modules
-- `include/gcopter/`: vendored MINCO-related headers used for comparison tests
-- `include/large_scale_traj_opt/`: vendored headers from
-  `ZJU-FAST-Lab/large_scale_traj_optimizer` used for uniform-time comparison
-- `include/tools/`: test helpers and MINCO adapter
-- `src/`: test, benchmark, and data-export entry points
-- `scripts/`: SVG plotting and figure-generation scripts
-- `docs/data/`: checked-in reproducibility data
-- `docs/images/`: checked-in generated figures
-
-## Acknowledgments
-
-- B-spline theory provides the basis representation, derivative evaluation, and local support properties used by this implementation.
-- MINCO is used as an important reference for construction and gradient propagation. See [Geometrically Constrained Trajectory Optimization for Multicopters](https://ieeexplore.ieee.org/document/9765821).
-- This project was inspired by the minimum-control-effort / minimum-norm trajectory solving idea in [Bziyue/SplineTrajectory](https://github.com/Bziyue/SplineTrajectory).
+MIT licensed; see [LICENSE](LICENSE). The formulation builds on classical spline
+theory and [MINCO](https://github.com/ZJU-FAST-Lab/GCOPTER), with inspiration from
+[SplineTrajectory](https://github.com/Bziyue/SplineTrajectory).
